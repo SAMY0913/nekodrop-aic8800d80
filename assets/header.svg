@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="248" viewBox="0 0 1120 248" role="img" aria-label="nekodrop × AIC8800D80 · AirDrop on Windows">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2=".32"><stop stop-color="#0d192c"/><stop offset="1" stop-color="#113650"/></linearGradient>
+ <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#a5e8ed" opacity=".12"/></pattern>
+</defs>
+<rect width="1120" height="248" rx="20" fill="url(#bg)"/><path fill="url(#dots)" d="M618 0h482v248H618z"/>
+<g font-family="Segoe UI,Arial,sans-serif"><text x="50" y="60" font-family="Consolas,monospace" font-size="16" font-weight="bold" letter-spacing="3" fill="#74efdc">WINDOWS  /  USB WI-FI</text>
+<text x="47" y="134" font-size="52" font-weight="700" fill="#f7fbff">nekodrop <tspan fill="#6fead8">×</tspan> AIC8800D80</text>
+<text x="50" y="193" font-size="23" fill="#c6dfef">AirDrop on Windows <tspan fill="#7aabcc">  /  </tspan> 368B:8D81 · MI_02</text></g>
+<g fill="none" stroke="#76deed" opacity=".32"><circle cx="897" cy="124" r="62"/><circle cx="897" cy="124" r="95"/><circle cx="897" cy="124" r="128"/><circle cx="897" cy="124" r="161"/></g>
+<g fill="#0d233a" stroke="#e2f2ff" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+<rect x="702" y="73" width="133" height="91" rx="9"/><path d="M768 166v16m-27 2h54"/><rect x="962" y="53" rx="13" width="78" height="144"/><path d="M992 66h18M990 184h22"/></g>
+<g fill="none" stroke="#6af3d8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M857 105h78l-12-12m12 12-12 12M937 143h-78l12-12m-12 12 12 12"/>
+<path d="M741 111q27-24 54 0m-45 10q18-15 36 0m-26 11q8-7 16 0"/></g>
+<path d="M982 120l12-11 11 11 6-6 10 10v13h-39z" fill="#87e6ed"/><circle fill="#6af3d8" cx="1009" cy="100" r="5"/></svg>

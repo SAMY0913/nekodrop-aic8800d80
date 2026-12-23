@@ -1,0 +1,25 @@
+name: 硬件实测 · Hardware report
+description: 报告不同板卡或复测结果 · Report a board variant or a hardware result
+title: "[Hardware] "
+body:
+  - type: input
+    id: board
+    attributes:
+      label: VID / PID / REV / MI
+      description: 不要粘贴设备实例序列号。 / Omit the device instance serial.
+      placeholder: "368B / 8D81 / 0100 / 02"
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Windows、苹果系统与驱动版本 · Windows, Apple OS and driver versions
+    validations:
+      required: true
+  - type: textarea
+    id: observations
+    attributes:
+      label: 实测结果或仅做识别 · Evidence or identification only
+      description: "设备识别、信道、双向传输和恢复请分别记录。不匹配的设备请勿切换驱动。 / Separate detection, channel, each direction and recovery. Never rebind unmatched hardware."
+    validations:
+      required: true

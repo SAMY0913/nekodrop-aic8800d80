@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 私密安全报告 · Private security report
+    url: https://github.com/SAMY0913/nekodrop-aic8800d80/security/advisories/new
+    about: 请勿在公开问题中暴露敏感信息。 / Keep sensitive details private.

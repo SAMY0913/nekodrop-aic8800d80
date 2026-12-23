@@ -1,3 +1,5 @@
+**简体中文** · [English](en/how-it-works.md) · [首页](../README.md)
+
 # 从 USB 接口到原生 AirDrop
 
 把设备加入安装器的型号列表，只改变了设备匹配。真正要解决的是如何让 nekodrop 的 AWDL 引擎与 AIC 无线设备交换数据，并在传输结束后把网卡还给 Windows。

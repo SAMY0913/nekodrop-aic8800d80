@@ -1,4 +1,8 @@
-# nekodrop × AIC8800D80
+[![Switch to English](assets/english.svg)](README.en.md) &nbsp; **简体中文** · [编译指南](docs/build.md) · [实测结果](docs/results.md) · [下载源码](https://github.com/SAMY0913/nekodrop-aic8800d80/releases)
+
+![nekodrop × AIC8800D80 · AirDrop on Windows](assets/header.svg)
+
+# 用 AIC8800D80 USB 网卡在 Windows 上隔空投送
 
 **让一款 USB 无线网卡在 Windows 上收发原生隔空投送。** iPhone 和 iPad 使用系统自带的“隔空投送”，Windows 端使用加了 AIC 无线后端的 [nekodrop](https://github.com/zheznanohana/nekodrop)。在一台 Windows 10 电脑上，四个传输方向都完成过实机测试。
 
@@ -35,7 +39,7 @@ python -B -m unittest discover -s .\aicradio\tools
 
 ## 为什么要写一个无线后端
 
-支持普通 Wi-Fi 和蓝牙，并不能保证网卡可以处理 Apple Wireless Direct Link（AWDL）。这台机器的原厂驱动支持联网，但 Windows 常规接口无法提供 nekodrop 所需的完整无线收发能力。适配分成两部分：
+支持普通 Wi-Fi 和蓝牙，并不能保证网卡可以处理 Apple Wireless Direct Link（AWDL）。这台机器的原厂驱动支持联网，但 Windows 常规接口无法提供 nekodrop 所需的完整无线收发能力。适配工作分成两部分。
 
 1. 用 WinUSB 临时访问指定的 Wi-Fi 子接口，保留蓝牙及复合父设备的原厂绑定。新后端负责设备核验、信道选择、队列和回收。
 2. 通过 nekodrop 的 radio_link v3 接口连接原版 `awdld.exe`。由现有引擎处理蓝牙发现、IPv6、Bonjour、收件询问和文件传输。桌面补丁在原生 GPUI 里提供接管、切换和释放按钮。
@@ -77,6 +81,4 @@ flowchart LR
 
 遇到问题请提交操作系统版本、脱敏的硬件 ID、驱动版本、信道、传输方向和失败阶段。请去除设备实例序列号、照片、网络名称、用户路径及账号信息。
 
----
-
-**English summary.** Experimental Windows support for the AIC8800D80 USB Wi-Fi adapter with VID/PID `368B:8D81`, revision `0100`, interface `MI_02`. This repository contains the AIC radio source and a desktop patch for a pinned nekodrop revision. It uses Apple's built-in AirDrop UI on iPhone and iPad. Use wired Internet on the PC. Read the [build guide](docs/build.md) and [recovery notes](docs/recovery.md) before changing a driver.
+[参与贡献](CONTRIBUTING.md) · [行为准则](CODE_OF_CONDUCT.md) · [安全报告](SECURITY.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)

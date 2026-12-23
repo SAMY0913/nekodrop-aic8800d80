@@ -1,3 +1,7 @@
+# 许可与来源
+
+本项目基于 zheznanohana/nekodrop 的固定提交进行修改，使用 GPL-2.0-only。适用于上游桌面端的 GPUI 链接例外按原范围延伸至本项目对相应桌面代码的修改，不适用于独立的无线后端、驱动或其他程序。请同时保留原作者和第三方声明。微软、AIC、Wintun 等二进制组件需自行取得，不随源码包分发。
+
 # Attribution and licensing
 
 This independent adaptation was prepared by SAMY0913 on 2026-12-23. It includes a new AIC8800D80 radio backend, an on-demand session controller, and changes to the nekodrop desktop client. The patch targets upstream commit [b76a14a213b7e0ec2b9244f556be1680fc9c2b76](https://github.com/zheznanohana/nekodrop/tree/b76a14a213b7e0ec2b9244f556be1680fc9c2b76). Original copyrights and license notices remain with their respective holders.

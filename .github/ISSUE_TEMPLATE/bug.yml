@@ -1,0 +1,37 @@
+name: 故障报告 · Bug report
+description: 发现、传输、安装或恢复异常 · Discovery, transfers, setup or cleanup
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "请删除个人信息与网络地址。安全问题请使用 SECURITY.md 的私密渠道。 / Redact identifiers and addresses. See SECURITY.md for private reports."
+  - type: input
+    id: build
+    attributes:
+      label: 项目版本、Windows 版本、驱动版本 · Revision, OS and driver versions
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: 失败阶段 · Failing stage
+      options:
+        - 编译或打包 · Build or stage
+        - 接管 · Driver handoff
+        - 发现 · Discovery
+        - 接收 · Receive
+        - 发送 · Send
+        - 恢复 · Restore
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 步骤、预期和实际结果 · Steps, expected and actual behavior
+      description: 包括方向、信道、文件类型与大小，勿上传文件或原始日志。 / Include direction, channel, type and size. No attachments or raw logs.
+    validations:
+      required: true
+  - type: textarea
+    id: restored
+    attributes:
+      label: 退出后 Wi-Fi 与蓝牙状态 · Wi-Fi and Bluetooth after exit

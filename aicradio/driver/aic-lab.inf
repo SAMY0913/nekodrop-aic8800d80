@@ -1,0 +1,35 @@
+; Lab binding only for the Wi-Fi interface of the observed board.
+[Version]
+Signature="$Windows NT$"
+Class=USBDevice
+ClassGuid={88BAE032-5A81-49f0-BC3D-A4FF138216D6}
+Provider=%Provider%
+CatalogFile=aic-lab.cat
+DriverVer=01/01/2025,0.1.0.0
+PnpLockdown=1
+
+[Manufacturer]
+%Provider%=Devices,NTamd64.10.0...19041
+
+[Devices.NTamd64.10.0...19041]
+%Name%=AicLab,USB\VID_368B&PID_8D81&REV_0100&MI_02
+
+[AicLab.NT]
+Include=winusb.inf
+Needs=WINUSB.NT
+
+[AicLab.NT.HW]
+Include=winusb.inf
+Needs=WINUSB.NT.HW
+AddReg=Guid
+
+[Guid]
+HKR,,DeviceInterfaceGUIDs,0x00010000,"{9204557F-0A37-435E-B21A-46D139F89F12}"
+
+[AicLab.NT.Services]
+Include=winusb.inf
+Needs=WINUSB.NT.Services
+
+[Strings]
+Provider="NekoDrop AIC Local Lab"
+Name="AIC8800D80 Wi-Fi temporary diagnostic interface"

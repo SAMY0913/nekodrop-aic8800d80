@@ -1,0 +1,1528 @@
+diff --git a/rust/crates/nekodrop-core/src/appleid.rs b/rust/crates/nekodrop-core/src/appleid.rs
+index 33b2d045c3c0da1b8fcb7923a9a62fb49c9772ca..bd4612854dc2411c64308d3b15969135bdcf3827 100644
+--- a/rust/crates/nekodrop-core/src/appleid.rs
++++ b/rust/crates/nekodrop-core/src/appleid.rs
+@@ -37,7 +37,7 @@ impl AppleIdentity {
+         let base = std::env::var_os("LOCALAPPDATA")
+             .map(PathBuf::from)
+             .unwrap_or_else(std::env::temp_dir);
+-        crate::identity::apple_profile(&base.join("nekodrop"))
++        crate::identity::apple_profile(&base.join("nekodrop-aic"))
+     }
+ 
+     pub fn dir(out_dir: &Path) -> PathBuf {
+diff --git a/rust/crates/nekodrop-core/src/media_and_folders.rs b/rust/crates/nekodrop-core/src/media_and_folders.rs
+index 89a72d5710857c5bc499673fd408ab9c48ab890a..14d6df2a28970dcd9f764c842d1b45bd67221066 100644
+--- a/rust/crates/nekodrop-core/src/media_and_folders.rs
++++ b/rust/crates/nekodrop-core/src/media_and_folders.rs
+@@ -61,8 +61,8 @@ impl ReceiveFolders {
+     pub fn legacy_default() -> PathBuf {
+         env::var_os("USERPROFILE")
+             .or_else(|| env::var_os("HOME"))
+-            .map(|base| PathBuf::from(base).join("Downloads").join("nekodrop"))
+-            .unwrap_or_else(|| PathBuf::from("Downloads").join("nekodrop"))
++            .map(|base| PathBuf::from(base).join("Downloads").join("nekodrop-aic"))
++            .unwrap_or_else(|| PathBuf::from("Downloads").join("nekodrop-aic"))
+     }
+ 
+     /// Current default receive folder: follows the Windows Known Folder
+@@ -72,7 +72,7 @@ impl ReceiveFolders {
+         #[cfg(windows)]
+         {
+             if let Some(downloads) = windows_downloads_known_folder() {
+-                return downloads.join("nekodrop");
++                return downloads.join("nekodrop-aic");
+             }
+         }
+         Self::legacy_default()
+diff --git a/rust/crates/nekodrop-core/src/modules.rs b/rust/crates/nekodrop-core/src/modules.rs
+index a4131048b891731c8147ae28687933b4aa596622..a3675b13b055d5726e6d3ffd5003686b4fe225b1 100644
+--- a/rust/crates/nekodrop-core/src/modules.rs
++++ b/rust/crates/nekodrop-core/src/modules.rs
+@@ -224,7 +224,7 @@ impl ModuleSettingsStore {
+         let base = std::env::var_os("LOCALAPPDATA")
+             .map(PathBuf::from)
+             .unwrap_or_else(std::env::temp_dir);
+-        base.join("nekodrop").join("module-settings")
++        base.join("nekodrop-aic").join("module-settings")
+     }
+ 
+     pub fn folder(&self) -> &Path {
+diff --git a/rust/crates/nekodrop-core/src/persistence.rs b/rust/crates/nekodrop-core/src/persistence.rs
+index a90e576105d5dfe89e6e0dc682c358fd86ec1ee1..18143e921ee771582dc9f474e262d53d02104076 100644
+--- a/rust/crates/nekodrop-core/src/persistence.rs
++++ b/rust/crates/nekodrop-core/src/persistence.rs
+@@ -24,7 +24,7 @@ impl AppPaths {
+         }
+     }
+ 
+-    /// The desktop client's per-user data folder (`%LOCALAPPDATA%\nekodrop`).
++    /// The desktop client's independent per-user data folder.
+     pub fn data_dir() -> io::Result<PathBuf> {
+         let local = env::var_os("LOCALAPPDATA")
+             .map(PathBuf::from)
+@@ -33,7 +33,7 @@ impl AppPaths {
+             .ok_or_else(|| {
+                 io::Error::new(io::ErrorKind::NotFound, "missing user data directory")
+             })?;
+-        Ok(local.join("nekodrop"))
++        Ok(local.join("nekodrop-aic"))
+     }
+ 
+     pub fn discover() -> io::Result<Self> {
+@@ -42,7 +42,20 @@ impl AppPaths {
+         let app = exe
+             .parent()
+             .ok_or_else(|| io::Error::other("missing executable directory"))?;
+-        Ok(Self::new(&data, app))
++        let result = Self::new(&data, app);
++        if app.join("aic/aic-control.exe").is_file() && !result.settings.exists() {
++            // A stable display name across mode changes, separate from both
++            // the Windows computer name and older temporary receiver instances.
++            let suffix = uuid::Uuid::new_v4().as_u128() % 10000;
++            save_json(&result.settings, &serde_json::json!({
++                "DeviceName": format!("AIC-{suffix:04}"),
++                "Discoverable": true, "Ask": true, "AutoAcceptMode": "off",
++                "CheckUpdates": false, "PreviewUpdates": false, "StartWithWindows": false,
++                "ShowTransferSpeed": true, "AutoConvertHeic": false,
++                "Hotkey": false, "DragFloatWindow": false, "MediaFormat": "original"
++            }))?;
++        }
++        Ok(result)
+     }
+ }
+ 
+diff --git a/rust/crates/nekodrop-core/src/plugin_installer.rs b/rust/crates/nekodrop-core/src/plugin_installer.rs
+index 9b731540e379eb356fb28bbefe27f2e20dc0de9a..e1bdeacad03a880ede9eacf69ec7d835f5a21765 100644
+--- a/rust/crates/nekodrop-core/src/plugin_installer.rs
++++ b/rust/crates/nekodrop-core/src/plugin_installer.rs
+@@ -516,7 +516,7 @@ impl ModuleCleanup {
+         let base = std::env::var_os("LOCALAPPDATA")
+             .map(PathBuf::from)
+             .unwrap_or_else(std::env::temp_dir);
+-        base.join("nekodrop").join("plugins")
++        base.join("nekodrop-aic").join("plugins")
+     }
+ 
+     pub fn forget(
+diff --git a/rust/crates/nekodrop-core/src/transport.rs b/rust/crates/nekodrop-core/src/transport.rs
+index e71865dce90fcd6bb93f65b755bfbcbcaf1c7c15..a341358b7350240bc7a5b1f132f670ecdea33ac3 100644
+--- a/rust/crates/nekodrop-core/src/transport.rs
++++ b/rust/crates/nekodrop-core/src/transport.rs
+@@ -81,6 +81,10 @@ impl Launch {
+     /// (GPL-3.0) and `nekodrop-plugin-host.exe` standalone, and falls back to
+     /// standalone `nekodrop-<stem>.exe` when `nekodrop-engine.exe` is absent.
+     pub fn resolve_command(&self) -> (PathBuf, Vec<String>) {
++        if self.name == "airdrop" && self.app.join("aic/aic-control.exe").is_file() {
++            // The AIC driver verifies both the worker's pathname and its SHA-256.
++            return (self.app.join("aic/build/service/nekodrop-engine.exe"), vec!["airdrop".into()]);
++        }
+         if let Some(applet) = self.applet_name() {
+             let unified = self.app.join("nekodrop-engine.exe");
+             if unified.is_file() {
+@@ -186,9 +190,18 @@ impl Launch {
+                 );
+             }
+             let opts = AirdropOptions::from_settings(&mut settings, preserve, identity);
+-            let mut engine = AirdropEngine::start_with_spec(
+-                &crate::airdrop_engine::build_launch_spec(binary, &opts),
+-            )
++            let mut spec = crate::airdrop_engine::build_launch_spec(binary, &opts);
++            if self.app.join("aic/aic-control.exe").is_file() {
++                let channel = aic_channel(&self.app).ok_or("AIC adapter is inactive")?;
++                let data = AppPaths::data_dir().map_err(|err| err.to_string())?;
++                spec.args.extend(["--iface".into(), "awdl0".into(), "--keys".into(),
++                    data.join("airdrop-keys").to_string_lossy().into_owned()]);
++                if channel == 149 {
++                    spec.args.extend(["--max-receive-percent".into(), "90".into()]);
++                }
++                spec.env.push(("NEKODROP_BLE_STANDBY".into(),"1".into()));
++            }
++            let mut engine = AirdropEngine::start_with_spec(&spec)
+             .map_err(|e| e.to_string())?;
+             self.log(engine.take_logs());
+             return Ok(Child::Air(Box::new(engine)));
+@@ -515,6 +528,47 @@ fn expire_calls(session: &Session, plugin: &PluginBridgeEngine) {
+     });
+ }
+ 
++// The live window owns the device lease. Never use another process's interface
++// (including an open AIC-Lab backup session) or an expired status snapshot.
++fn aic_channel(app: &std::path::Path) -> Option<u64> {
++    let path = app.join("aic/status.json");
++    use std::io::Read;
++    let file = std::fs::File::open(&path).or_else(|e|{
++        if e.kind()!=std::io::ErrorKind::PermissionDenied{return Err(e);}
++        std::thread::sleep(Duration::from_millis(10));
++        std::fs::File::open(&path)
++    }).ok()?;
++    let metadata = file.metadata().ok()?;
++    if metadata.len()>8192 || metadata.modified().ok()?.elapsed().ok()? >= Duration::from_secs(6) {
++        return None;
++    }
++    let mut bytes=Vec::new();
++    file.take(8193).read_to_end(&mut bytes).ok()?;
++    let state: Value = serde_json::from_slice(&bytes).ok()?;
++    if state["ownerPid"].as_u64()? != u64::from(std::process::id())
++        || state["active"] != true || state["busy"] == true { return None; }
++    state["channel"].as_u64().filter(|ch| matches!(ch,6|149))
++}
++
++#[cfg(test)]
++#[test]
++fn aic_requires_live_owner() {
++    let root = tempfile::tempdir().unwrap();
++    std::fs::create_dir(root.path().join("aic")).unwrap();
++    let file = root.path().join("aic/status.json");
++    assert!(aic_channel(root.path()).is_none());
++    for (owner,active,busy,channel,want) in [
++        (std::process::id(),true,false,149,Some(149)),
++        (std::process::id(),true,false,6,Some(6)),
++        (std::process::id(),true,false,0,None),
++        (0,true,false,149,None),
++        (std::process::id(),false,false,6,None),
++        (std::process::id(),true,true,6,None)] {
++        std::fs::write(&file,json!({"ownerPid":owner,"active":active,"busy":busy,"channel":channel}).to_string()).unwrap();
++        assert_eq!(aic_channel(root.path()), want);
++    }
++}
++
+ async fn supervise(
+     launch: Launch,
+     session: Arc<Session>,
+@@ -525,10 +579,19 @@ async fn supervise(
+         return;
+     }
+     let mut retry = 1;
++    let aic = launch.name == "airdrop" && launch.app.join("aic/aic-control.exe").is_file();
+     loop {
+         let Some(settings) = config.borrow_and_update().clone() else {
+             break;
+         };
++        let channel = if aic { aic_channel(&launch.app) } else { None };
++        if aic && channel.is_none() {
++            tokio::select! {
++                _ = sleep(Duration::from_millis(350)) => {},
++                changed = config.changed() => if changed.is_err(){break;},
++            }
++            continue;
++        }
+         let mut net = launch.network();
+         if net.0.is_empty() && !launch.runs_without_lan() {
+             launch.emit("protocol.waiting", json!({"reason":"no LAN"}));
+@@ -557,13 +620,17 @@ async fn supervise(
+                         }
+                     }
+                     launch.emit("protocol.started", json!({}));
+-                    let mut tick = tokio::time::interval(Duration::from_secs(3));
++                    let mut tick = tokio::time::interval(if aic {Duration::from_millis(500)} else {Duration::from_secs(3)});
+                     tick.tick().await;
+                     let since = Instant::now();
+                     loop {
+                         tokio::select! {
+                             _ = config.changed() => break,
+-                            _ = tick.tick(), if launch.name != "airdrop" => {
++                            _ = tick.tick(), if aic || launch.name != "airdrop" => {
++                                if aic {
++                                    if aic_channel(&launch.app)!=channel { break; }
++                                    continue;
++                                }
+                                 let plugin = launch.plugin.as_deref();
+                                 if let Some(p) = plugin { expire_calls(&session, p); }
+                                 let next = launch.network();
+@@ -594,6 +661,10 @@ async fn supervise(
+                     }
+                     child.stop().await;
+                     launch.emit("protocol.stopped", json!({}));
++                    if aic && aic_channel(&launch.app)!=channel {
++                        retry=1;
++                        continue;
++                    }
+                     if since.elapsed().as_secs() > 10 {
+                         retry = 1;
+                     }
+diff --git a/rust/crates/nekodrop-core/src/updater.rs b/rust/crates/nekodrop-core/src/updater.rs
+index 1eee2740c9520d96550a0bd3b6bff9e96707eb5d..1ccdee049d3ca2a9de85c2e8fb141eec67bf9912 100644
+--- a/rust/crates/nekodrop-core/src/updater.rs
++++ b/rust/crates/nekodrop-core/src/updater.rs
+@@ -528,7 +528,7 @@ pub fn default_update_cache_path() -> PathBuf {
+     let base = std::env::var_os("LOCALAPPDATA")
+         .map(PathBuf::from)
+         .unwrap_or_else(std::env::temp_dir);
+-    base.join("nekodrop").join("update-cache.json")
++    base.join("nekodrop-aic").join("update-cache.json")
+ }
+ 
+ fn read_cache(path: &Path) -> (Option<String>, Option<String>) {
+diff --git a/rust/crates/nekodrop-core/src/xiaomi_account.rs b/rust/crates/nekodrop-core/src/xiaomi_account.rs
+index 9da5bffa4ad758c4e178316c1d7b956d1cd64777..697b4a4f718185c716309360c8b689f5aa54e124 100644
+--- a/rust/crates/nekodrop-core/src/xiaomi_account.rs
++++ b/rust/crates/nekodrop-core/src/xiaomi_account.rs
+@@ -393,7 +393,7 @@ impl XiaomiLyraAccountManager {
+         let base = std::env::var_os("LOCALAPPDATA")
+             .map(PathBuf::from)
+             .unwrap_or_else(std::env::temp_dir);
+-        base.join("nekodrop").join("xiaomi-account")
++        base.join("nekodrop-aic").join("xiaomi-account")
+     }
+ 
+     pub fn receive_account_directory() -> PathBuf {
+diff --git a/rust/crates/nekodrop-gpui/README.md b/rust/crates/nekodrop-gpui/README.md
+index 3d11df7db8d563e40e3ca3d605074ee2f488b81e..16934f86553dc1d46ae2d47ae95f0f6ccb2e73b4 100644
+--- a/rust/crates/nekodrop-gpui/README.md
++++ b/rust/crates/nekodrop-gpui/README.md
+@@ -1,4 +1,18 @@
+-# NekoDrop GPUI · Windows Alpha
++# NekoDrop GPUI · AIC8800D80 portable edition
++
++The native radar contains the adapter controls. iPhone and iPad are presets for
++channels 149 and 6. Only one channel is active at a time. The adapter controls
++are locked while an AirDrop offer or transfer is outstanding. Discovery,
++Accept/Decline, file selection, progress and history use the existing engine.
++Background requests open the native panel for confirmation. This edition leaves
++Windows startup, shell verbs and toast activation registration untouched.
++
++The controller is resolved relative to the executable. Its arguments are
++one of `149`, `6` or `release`, followed by the GPUI process ID.
++It writes a UTF-8 status object in aic/status.json with active, channel, busy,
++error, message and ownerPid. Active states require a fresh heartbeat.
++Closing the panel keeps the tray process running. Release explicitly or quit
++from the tray to return the adapter to Windows.
+ 
+ The Rust installer stages nekodrop-gpui.exe as nekodrop.exe next to the
+ multi-call engine, native plugin host, Huawei Share worker and Clash shim.
+@@ -17,5 +31,5 @@ For an isolated visual preview without the service, from rust/:
+ Reference: app/client/Radar.cs, RadarView.xaml and WPF snapshot states.
+ The Chinese light layout is the primary target. Apple ID onboarding, Finder,
+ theme/store management and some advanced settings are not yet fully ported.
+-The update channel uses the shared core and the verified installer launcher.
++Standard installer updates are disabled for this portable build.
+ No Tauri or WebView is used for drawing.
+diff --git a/rust/crates/nekodrop-gpui/build.rs b/rust/crates/nekodrop-gpui/build.rs
+index 54a7f41d37b31da346da8c7a26bfb3f6ae85d8d9..e47861ca706d6be0f425d07cf16220be141f5f44 100644
+--- a/rust/crates/nekodrop-gpui/build.rs
++++ b/rust/crates/nekodrop-gpui/build.rs
+@@ -15,8 +15,8 @@ fn main() {
+         use tauri_winres::{VersionInfo, WindowsResource};
+         WindowsResource::new()
+             .set_icon(ICON)
+-            .set("ProductName", "nekodrop")
+-            .set("FileDescription", "nekodrop")
++            .set("ProductName", "NekoDrop AIC8800D80")
++            .set("FileDescription", "NekoDrop AIC8800D80 Portable")
+             .set("OriginalFilename", "nekodrop.exe")
+             .set("FileVersion", version)
+             .set("ProductVersion", version)
+diff --git a/rust/crates/nekodrop-gpui/src/about.rs b/rust/crates/nekodrop-gpui/src/about.rs
+index 5759d1f83af730f358c6e5dbff7525807173b212..23d265a3a43bb13cebfde3b490ab4f3284b63165 100644
+--- a/rust/crates/nekodrop-gpui/src/about.rs
++++ b/rust/crates/nekodrop-gpui/src/about.rs
+@@ -225,7 +225,9 @@ impl Ui {
+     pub(super) fn about_header(&self, root: Div, top: &mut f32, win: &Window, cx: &mut Context<Self>) -> Div {
+         let art = Art::current();
+         let release = self.state.update_tag.clone();
+-        let status = if self.state.update_status.is_empty() {
++        let status = if aic::PORTABLE {
++            "AIC8800D80 定制版 · 请使用定制包手动更新".into()
++        } else if self.state.update_status.is_empty() {
+             "Windows 10 / 11  ·  x64".into()
+         } else {
+             self.state.update_status.clone()
+@@ -271,9 +273,9 @@ impl Ui {
+             .child(strong(txt(80., 29., 102., "nekodrop", 19., INK)))
+             .child(txt(184., 31., 140., nekodrop_core::APP_VERSION, 12., SUB))
+             .child(forms::note(80., 47., 280., detail, status))
+-            .child(action)
++            .when(!aic::PORTABLE, |d| d.child(action))
+             .child(link(
+-                button(88. + w, h - 49., b, 32., notes, false),
++                button(if aic::PORTABLE { 80. } else { 88. + w }, h - 49., b, 32., notes, false),
+                 926_001,
+                 "/blob/main/CHANGELOG.md",
+                 cx,
+diff --git a/rust/crates/nekodrop-gpui/src/aic.rs b/rust/crates/nekodrop-gpui/src/aic.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7785abfeccceebfacd3846e0ae8c8b8ebf0cc225
+--- /dev/null
++++ b/rust/crates/nekodrop-gpui/src/aic.rs
+@@ -0,0 +1,278 @@
++// SPDX-License-Identifier: GPL-2.0-only
++//! AIC8800D80 portable edition. The controller owns the USB adapter. It never
++//! supplies peers or transfer progress — those come from the AirDrop engine.
++use super::*;
++use std::{
++    io::{self, Read},
++    path::PathBuf,
++    process::{Command, Stdio},
++    time::Duration,
++};
++
++pub const PORTABLE: bool = true;
++pub const TITLE: &str = "NekoDrop · AIC8800D80 定制版";
++pub const BAR_HEIGHT: f32 = 72.;
++
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub enum Operation {
++    Phone,
++    Pad,
++    Release,
++}
++
++impl Operation {
++    fn arg(self) -> &'static str {
++        match self {
++            Self::Phone => "149",
++            Self::Pad => "6",
++            Self::Release => "release",
++        }
++    }
++
++    fn channel(self) -> Option<u16> {
++        match self {
++            Self::Phone => Some(149),
++            Self::Pad => Some(6),
++            Self::Release => None,
++        }
++    }
++}
++
++#[derive(Clone, Default, PartialEq, Eq, Debug)]
++pub struct State {
++    pub channel: Option<u16>,
++    pub busy: bool,
++    pub transferring: bool,
++    pub message: String,
++    pub error: bool,
++}
++
++impl State {
++    fn problem(message: &str) -> Self {
++        Self { error: true, message: message.to_owned(), ..Default::default() }
++    }
++
++    pub fn label(&self) -> String {
++        if self.transferring {
++            return "AirDrop 传输中 · 信道已锁定".into();
++        }
++        if !self.message.is_empty() {
++            return self.message.clone();
++        }
++        if self.busy {
++            return "正在切换…".into();
++        }
++        match self.channel {
++            Some(ch) => format!("已接管 · 信道 {ch}"),
++            None => "待机 · 选择模式接管网卡".into(),
++        }
++    }
++
++    fn accepts(&self, op: Operation) -> bool {
++        !self.busy && !self.transferring &&
++            (op.channel() != self.channel || self.error)
++    }
++
++    fn parse(raw: &[u8], fresh: bool, owner: u32) -> Self {
++        let Ok(v) = serde_json::from_slice::<serde_json::Value>(raw) else {
++            return Self::problem("无法解析网卡状态");
++        };
++        let Some(active) = v["active"].as_bool() else {
++            return Self::problem("网卡状态无效");
++        };
++        let error = v["error"].as_bool().unwrap_or(false);
++        let busy = !error && v["busy"].as_bool().unwrap_or(false);
++        if !fresh || v["ownerPid"].as_u64().is_some_and(|pid| pid != owner as u64) {
++            return Self::default();
++        }
++        let channel = if active {
++            match v["channel"].as_u64() {
++                Some(ch @ (6 | 149)) => Some(ch as u16),
++                _ if busy || error => None,
++                _ => return Self::problem("无法确认当前信道"),
++            }
++        } else { None };
++        let message = v["message"].as_str().unwrap_or("").trim();
++        Self {
++            channel, busy, error,
++            message: if error && message.is_empty() {
++                "网卡控制失败，请重试".into()
++            } else {
++                message.chars().take(256).collect()
++            },
++            ..Default::default()
++        }
++    }
++}
++
++fn folder() -> io::Result<PathBuf> {
++    Ok(std::env::current_exe()?.with_file_name("aic"))
++}
++
++fn read_state() -> io::Result<State> {
++    let file = std::fs::File::open(folder()?.join("status.json"))?;
++    let fresh = file.metadata()?.modified()?.elapsed().is_ok_and(|d| d < Duration::from_secs(6));
++    let mut buf = Vec::new();
++    file.take(8193).read_to_end(&mut buf)?;
++    Ok(State::parse(&buf, fresh, std::process::id()))
++}
++
++fn launch(op: Operation) -> io::Result<()> {
++    let dir = folder()?;
++    let mut child = Command::new(dir.join("aic-control.exe"));
++    child.current_dir(dir)
++        .arg(op.arg()).arg(std::process::id().to_string())
++        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
++    #[cfg(windows)]
++    {
++        use std::os::windows::process::CommandExt;
++        child.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
++    }
++    // The owner can outlive this command and watches our PID for shutdown.
++    child.spawn().map(|_| ())
++}
++
++#[derive(Default)]
++pub struct Controller {
++    pending: Option<(Operation, Instant)>,
++    failure: Option<(String, Instant)>,
++}
++
++impl Controller {
++    pub fn request(&mut self, state: &mut State, op: Operation) {
++        if !state.accepts(op) || self.pending.is_some() {
++            return;
++        }
++        let now = Instant::now();
++        match launch(op) {
++            Ok(()) => {
++                self.pending = Some((op, now));
++                self.failure = None;
++                state.busy = true;
++                state.error = false;
++                state.message = if op == Operation::Release {
++                    "正在释放网卡…".into()
++                } else {
++                    format!("正在切换至信道 {}…", op.arg())
++                };
++            }
++            Err(e) => {
++                state.message = format!("无法启动网卡控制程序 · {e}");
++                self.failure = Some((state.message.clone(), now));
++                state.error = true;
++            }
++        }
++    }
++
++    pub fn refresh(&mut self, state: &mut State) -> bool {
++        let mut next = match read_state() {
++            Ok(s) => s,
++            Err(e) if e.kind() == io::ErrorKind::NotFound => State::default(),
++            Err(_) => State::problem("无法读取网卡状态"),
++        };
++        if let Some((op, at)) = self.pending {
++            if next.busy || next.error || next.channel == op.channel() {
++                // On acknowledgement, the helper owns the busy flag.
++                self.pending = None;
++            } else if at.elapsed() < Duration::from_secs(10) {
++                return false;
++            } else {
++                self.pending = None;
++                self.failure = Some((if op==Operation::Release {
++                    "释放未获确认，请等收发结束后重试"
++                } else {"网卡控制程序未确认操作，请重试"}.into(), Instant::now()));
++            }
++        }
++        if let Some((msg, at)) = &self.failure {
++            if at.elapsed() < Duration::from_secs(8) {
++                next.message = msg.clone();
++                next.error = true;
++            } else {
++                self.failure = None;
++            }
++        }
++        next.transferring = state.transferring;
++        let changed = *state != next;
++        *state = next;
++        changed
++    }
++}
++
++impl Ui {
++    pub(super) fn aic_details(&self, root: Div, y: f32, cx: &mut Context<Self>) -> Div {
++        let root = self.aic_bar(root, y, forms::WIDTH, cx);
++        let y = y + BAR_HEIGHT + 24.;
++        root.child(strong(txt(24., y, 500., "单信道模式", 14., INK)))
++            .child(txt(24., y + 26., 500., "一次使用一个信道。iPhone 和 iPad 是信道预设，可按设备实际情况切换。", 12., SUB))
++            .child(txt(24., y + 49., 500., "接管期间请使用其他网卡上网。释放后可在 Windows 中管理此网卡。", 12., SUB))
++            .child(txt(24., y + 72., 500., "收发文件时，信道切换和释放会暂时锁定。", 12., SUB))
++            .child(txt(24., y + 100., 500., self.state.aic.label(), 12., if self.state.aic.error { RED } else { TEAL }))
++    }
++
++    pub(super) fn aic_bar(&self, root: Div, top: f32, width: f32, cx: &mut Context<Self>) -> Div {
++        let state = &self.state.aic;
++        let w = width - 24.;
++        let color = if state.error { RED } else if state.channel.is_some() { TEAL } else { SUB };
++        let mut bar = panel(12., top + 4., w, BAR_HEIGHT - 6., 10., CARD)
++            .child(strong(txt(12., 16., 137., "AIC8800D80 定制版", 12., INK)))
++            .child(txt(150., 16., w - 160., state.label(), 12., color));
++        let mode_w = (w - 20. - 12. - 76.) / 2.;
++        let mut x = 10.;
++        for (i, (op, title, bw)) in [
++            (Operation::Phone, "iPhone · 149", mode_w),
++            (Operation::Pad, "iPad · 6", mode_w),
++            (Operation::Release, "释放网卡", 76.),
++        ].into_iter().enumerate() {
++            let selected = state.channel.is_some() && state.channel == op.channel();
++            let b = button(x, 30., bw, 28., title, selected);
++            bar = if state.accepts(op) && self.live.is_some() {
++                bar.child(click(b, 948_000 + i, cx, move |s, _, _| {
++                    s.dispatch(live::Action::Aic(op));
++                }))
++            } else {
++                bar.child(b.opacity(if selected { 1. } else { 0.5 }))
++            };
++            x += bw + 6.;
++        }
++        root.child(bar)
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{Operation, State};
++
++    #[test]
++    fn status_requires_a_current_heartbeat_and_recognized_channel() {
++        let raw = br#"{"active":true,"channel":149,"ownerPid":123,"busy":false}"#;
++        let on = State::parse(raw, true, 123);
++        assert_eq!(on.channel, Some(149));
++        assert!(!on.accepts(Operation::Phone));
++        assert!(on.accepts(Operation::Pad));
++        assert!(on.accepts(Operation::Release));
++        assert_eq!(State::parse(raw, false, 123), State::default());
++        assert_eq!(State::parse(raw, true, 456), State::default());
++        assert!(State::parse(br#"{"active":true,"channel":1}"#, true, 123).error);
++        assert!(State::parse(b"{", true, 123).error);
++    }
++
++    #[test]
++    fn controller_errors_are_visible_and_allow_retry() {
++        let raw = br#"{"active":true,"channel":6,"busy":true,"error":true,"message":"USB timeout"}"#;
++        let state = State::parse(raw, true, 123);
++        assert!(state.error);
++        assert_eq!(state.label(), "USB timeout");
++        assert!(state.accepts(Operation::Pad));
++        assert!(state.accepts(Operation::Release));
++    }
++
++    #[test]
++    fn pending_requests_and_transfers_lock_the_adapter() {
++        for s in [State { busy: true, ..Default::default() },
++                  State { channel: Some(6), transferring: true, ..Default::default() }] {
++            for op in [Operation::Phone, Operation::Pad, Operation::Release] {
++                assert!(!s.accepts(op));
++            }
++        }
++    }
++}
+diff --git a/rust/crates/nekodrop-gpui/src/client.rs b/rust/crates/nekodrop-gpui/src/client.rs
+index 5864604c3680b36a7f550a7695fd27bbf544ddde..f484f0c1c76cde70b0f3e1750fbcb8ee8c3360fb 100644
+--- a/rust/crates/nekodrop-gpui/src/client.rs
++++ b/rust/crates/nekodrop-gpui/src/client.rs
+@@ -12,7 +12,7 @@ impl Ui {
+     }
+     pub fn watch(&mut self, cx: &mut Context<Self>) {
+         let Some(l) = self.live.clone() else { return };
+-        if self.page == Wifi {
++        if self.page == Wifi && !aic::PORTABLE {
+             l.send(Action::Service(json!({"do":"wifi-scan"})))
+         }
+         let mut version = self.state.version;
+diff --git a/rust/crates/nekodrop-gpui/src/general.rs b/rust/crates/nekodrop-gpui/src/general.rs
+index 3bfef5011ea26ba170d8298cb43c47c05ae621e0..d2a431594089a8b7f2118f190d072d8cd9c19d53 100644
+--- a/rust/crates/nekodrop-gpui/src/general.rs
++++ b/rust/crates/nekodrop-gpui/src/general.rs
+@@ -417,7 +417,6 @@ impl Ui {
+     }
+     fn launch_controls(&self, root: Div, top: &mut f32, cx: &mut Context<Self>) -> Div {
+         let g = &self.prefs.general;
+-        let startup = g.startup.unwrap_or(self.state.startup);
+         let hotkey = g.hotkey.unwrap_or(self.state.global_hotkey);
+         let raw = g.keys.as_ref().unwrap_or(&self.state.hotkey_keys);
+         let current = if try_parse_combo(raw).is_some() {
+@@ -437,13 +436,6 @@ impl Ui {
+         };
+         let custom = current != DEFAULT_HOTKEY;
+         let mut group = forms::Group::new();
+-        let y = group.row(cx, L::t("set.startup"), String::new(), 40., false);
+-        group.child(click(
+-            pages::toggle(482., y - 10., startup, self.still),
+-            89600,
+-            cx,
+-            move |s, _, _| s.prefs.general.startup = Some(!startup),
+-        ));
+         let y = group.row(cx, L::t("set.hotkey"), hint, 40., false);
+         group.child(click(
+             pages::toggle(482., y - 10., hotkey, self.still),
+diff --git a/rust/crates/nekodrop-gpui/src/hardware.rs b/rust/crates/nekodrop-gpui/src/hardware.rs
+index 3d3cbffc1ec8ae2e35ed2edacd25cf412043c69f..b3d4e02d5adad34a5633722a46096c643dd91a4e 100644
+--- a/rust/crates/nekodrop-gpui/src/hardware.rs
++++ b/rust/crates/nekodrop-gpui/src/hardware.rs
+@@ -311,7 +311,7 @@ fn copy(x: f32, y: f32, width: f32, h: f32, text: String) -> Div {
+ }
+ impl Ui {
+     pub fn fetch_cards(&mut self) {
+-        if self.prefs.hardware.pending {return;}
++        if aic::PORTABLE || self.prefs.hardware.pending {return;}
+         self.dispatch(live::Action::Service(json!({"do":"cards"})))
+     }
+     /// Sends one `card-manual` frame, then asks the service for the card list
+@@ -446,6 +446,9 @@ impl Ui {
+         )
+     }
+     pub fn hardware_page(&self, cx: &mut Context<Self>) -> Div {
++        if aic::PORTABLE {
++            return self.aic_details(div().relative().w(px(forms::WIDTH)).h(px(248.)), 12., cx);
++        }
+         let frame = &self.state.wifi;
+         let options = &self.prefs.hardware;
+         let card = frame["card"].as_str().unwrap_or_default();
+diff --git a/rust/crates/nekodrop-gpui/src/live.rs b/rust/crates/nekodrop-gpui/src/live.rs
+index 5d18196afec00bd8f3b387225a22896a6234ce23..7e5cd63408df8be4b27876aa6390ebb8f95a3af9 100644
+--- a/rust/crates/nekodrop-gpui/src/live.rs
++++ b/rust/crates/nekodrop-gpui/src/live.rs
+@@ -53,6 +53,7 @@ struct Desktop {
+ 
+ #[derive(Clone, Default)]
+ pub struct Snapshot {
++    pub aic: crate::aic::State,
+     pub links: nekodrop_core::linked_devices::Book,
+     pub links_invalid: bool,
+     pub link_notice: String,
+@@ -186,6 +187,7 @@ impl Desktop {
+     }
+ }
+ pub enum Action {
++    Aic(crate::aic::Operation),
+     IgnoreLink(String),
+     Links(nekodrop_core::linked_devices::Book),
+     LinkedBatch(Vec<Value>),
+@@ -247,7 +249,9 @@ impl Live {
+                 .map_err(err)
+                 .and_then(|rt| {
+                     rt.block_on(async {
+-                        let core = CoreRuntime::open_desktop(true).map_err(err)?;
++                        // Keep the portable edition independent of the installed service.
++                        let paths = nekodrop_core::persistence::AppPaths::discover().map_err(err)?;
++                        let core = CoreRuntime::new(paths, Vec::new());
+                         let events = core.subscribe();
+                         run(core, rx, &out, events).await
+                     })
+@@ -662,7 +666,7 @@ fn local_hms_ms() -> (u16, u16, u16, u16) {
+ 
+ const ENGINE_LOG_MAX_BYTES: u64 = 1024 * 1024;
+ 
+-/// Mirrors the legacy client's `%LocalAppData%\nekodrop\engine.log` (1 MiB,
++/// Stores engine diagnostics in the current edition's data directory (1 MiB,
+ /// rotated to `engine.log.old`) so `installer/report.ps1` sees current AirDrop
+ /// and protocol logs/events instead of "no current engine.log".
+ struct EngineLog {
+@@ -880,6 +884,7 @@ async fn run(
+     });
+ 
+     let mut tr = transfers::Transfers::default();
++    let mut adapter = crate::aic::Controller::default();
+     let mut race = race::Bridge::default();
+     let (race_tx,mut race_rx)=mpsc::unbounded_channel();
+     let mut identity_dir=nekodrop_core::appleid::AppleIdentity::default_out_dir();
+@@ -1006,7 +1011,7 @@ async fn run(
+                  Some(msg)=race_rx.recv()=>Input::Command(Some(Action::Race(msg))),
+                  Some(event)=identity_rx.recv()=>event,
+                  Some(event)=updates.recv()=>event,
+-                 _=timer.tick()=>{if !settings.check_updates||updating||pending.is_some(){continue} Input::Command(Some(Action::BackgroundCheck))},
++                 _=timer.tick(), if !crate::aic::PORTABLE=>{if !settings.check_updates||updating||pending.is_some(){continue} Input::Command(Some(Action::BackgroundCheck))},
+                  ev=events.recv()=>Input::Frame(ev),
+                  _=tick.tick()=>Input::Tick,
+         Some(sig)=radio.events.recv()=>Input::Radio(sig),
+@@ -1065,6 +1070,10 @@ async fn run(
+                 dirty = true;
+                 s.error.clear();
+                 match cmd {
++                    Action::Aic(op) => {
++                        s.aic.transferring = tr.has_air_work();
++                        adapter.request(&mut s.aic, op);
++                    }
+                     Action::App(slot,rev,id,values)=>{
+                         if let Ok((owner,msg))=s.apps.dispatch(slot,rev,&id,&values){
+                             if !d.core.page_command(owner,&msg){s.error="插件页面已失效，请重新打开".into();}
+@@ -1148,6 +1157,10 @@ async fn run(
+                         });
+                     }
+                     action @ (Action::Update(_) | Action::BackgroundCheck) => {
++                        if crate::aic::PORTABLE {
++                            s.update_status = "AIC 定制版仅支持手动替换定制包".into();
++                            continue;
++                        }
+                         let automatic = matches!(action, Action::BackgroundCheck);
+                         let tag = if let Action::Update(v) = action {
+                             v
+@@ -1738,6 +1751,13 @@ async fn run(
+                     }
+                 }
+                 if counter % 25 == 1 {
++                    if !cfg!(test) {
++                        let previous = s.aic.channel;
++                        dirty |= adapter.refresh(&mut s.aic);
++                        if s.aic.channel.is_some() && previous != s.aic.channel {
++                            tr.wake_empty_radar(&d.core);
++                        }
++                    }
+                     dirty |= access.expire(&mut s.mcp);
+                     if !s.mcp.tune{access.restore(&d);}
+                     access.buffers.tick(&d,s.mcp.tune);
+@@ -1782,6 +1802,7 @@ async fn run(
+                         tr.set_service_concurrent(mode == Some("concurrent"));
+                     }
+                     s.devices = tr.devices(&settings);
++                    s.aic.transferring = tr.has_air_work();
+                     s.default_devices.clone_from(&settings.default_devices);
+                     #[cfg(test)]
+                     if let Ok(raw)=std::env::var("NEKODROP_QA_NEARBY"){
+@@ -2156,7 +2177,7 @@ fn upgrade_settings_window() {
+     let local = std::env::var_os("LOCALAPPDATA").unwrap();
+     assert_eq!(root.join("profile").as_os_str(), local);
+     assert!(root.join("test-fixture").is_file());
+-    let paths = AppPaths::new(&root.join("profile/nekodrop"), &root.join("app"));
++    let paths = AppPaths::new(&AppPaths::data_dir().unwrap(), &root.join("app"));
+     let (tx, rx) = mpsc::unbounded_channel();
+     let data = Arc::new(Mutex::new(Snapshot::default()));
+     let out = data.clone();
+diff --git a/rust/crates/nekodrop-gpui/src/live/mcp.rs b/rust/crates/nekodrop-gpui/src/live/mcp.rs
+index a007c7b7f9709d07eecf433925dd6ea86aba5e3b..1dda620b71d1d013df7684dc03c5590e5ca425d7 100644
+--- a/rust/crates/nekodrop-gpui/src/live/mcp.rs
++++ b/rust/crates/nekodrop-gpui/src/live/mcp.rs
+@@ -298,10 +298,15 @@ impl Access {
+                 let name = format!("nekodrop-report-{}.md", now());
+                 let text = nekodrop_mcp::report::render(&data);
+                 save_text(&folder, &name, &text).map_err(|_| "report_save_failed")?;
++                let report_path = folder.join(&name);
++                let path = std::env::var_os("LOCALAPPDATA")
++                    .and_then(|base| report_path.strip_prefix(std::path::Path::new(&base)).ok())
++                    .map(|suffix| format!(r"%LOCALAPPDATA%\{}", suffix.display()))
++                    .unwrap_or_else(|| format!(r".\reports\{name}"));
+                 s.mcp.changes += 1;
+                 Ok(json!({"verified":true, "report":text,
+-                    "path":format!(r"%LOCALAPPDATA%\nekodrop\reports\{name}"),
+-                    "open_with":format!(r#"notepad.exe "%LOCALAPPDATA%\nekodrop\reports\{name}""#),
++                    "path":path,
++                    "open_with":format!(r#"notepad.exe "{path}""#),
+                     "next":"复制 open_with 整行，按 Win+R，粘贴后回车。记事本打开后按 Ctrl+A、Ctrl+C 复制报告。"}))
+             }
+             "repair_discovery" => {
+@@ -668,7 +673,7 @@ pub(super) async fn exercise(
+     assert!(pending["question"].is_string());
+     let brief = parse(call("prepare_feedback",json!({"kind":"group","github_answer":"no"})));
+     let file = parse(call("save_report",json!({})));
+-    assert!(file["path"].as_str().unwrap().starts_with(r"%LOCALAPPDATA%\nekodrop\reports\"));
++    assert!(file["path"].as_str().unwrap().contains(r"\reports\nekodrop-report-"));
+     assert!(file["path"].as_str().unwrap().ends_with(".md"));
+     let report = file["report"].as_str().unwrap();
+     assert!(report.contains("CurrentBuildNumber") && report.contains("本次会话的操作和结果"));
+diff --git a/rust/crates/nekodrop-gpui/src/main.rs b/rust/crates/nekodrop-gpui/src/main.rs
+index 96e1a8894d6d126d396d2e7bd72fe17605f9b7f5..f061b759d2c0e75f4ca2dbf2d9931fdd6e228fc1 100644
+--- a/rust/crates/nekodrop-gpui/src/main.rs
++++ b/rust/crates/nekodrop-gpui/src/main.rs
+@@ -8,6 +8,7 @@ use nekodrop_core::{
+ };
+ use std::{f32::consts::TAU, time::Instant};
+ mod about;
++mod aic;
+ mod identity;
+ mod general;
+ mod forms;
+@@ -520,7 +521,7 @@ impl Ui {
+                 win.set_window_title(&if child.demo {
+                     L::t("demo.windowTitle")
+                 } else {
+-                    "NekoDrop GPUI".to_owned()
++                    aic::TITLE.to_owned()
+                 });
+                 #[cfg(test)]
+                 if let Ok(title)=std::env::var("NEKODROP_QA_TITLE"){win.set_window_title(&title);}
+@@ -722,6 +723,7 @@ fn send_args(args:&[String])->(bool,Vec<String>){
+     (pos.is_some(),files)
+ }
+ fn main() {
++    nekodrop_win_shell::toast::use_in_app_notifications();
+     let mut launch = std::env::args().skip(1).collect::<Vec<_>>();
+     match commands::handle(&mut launch) {
+         Ok(true) => return,
+@@ -731,7 +733,7 @@ fn main() {
+             std::process::exit(1)
+         }
+     }
+-    if launch.is_empty() {
++    if !aic::PORTABLE && launch.is_empty() {
+         launch.extend(nekodrop_win_shell::shell_reg::shared_files())
+     }
+     let from_toast = launch.iter().any(|a| a.starts_with("nekodrop:"));
+@@ -745,7 +747,11 @@ fn main() {
+     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+     if !ui.demo && !args.iter().any(|a| a == "--local") {
+         use nekodrop_win_shell::single_instance::*;
+-        match acquire_or_forward(&args[1..]) {
++        let pipe = format!("{}-aic8800d80", default_pipe_name());
++        match acquire_or_forward_with_global(
++            r"Local\nekodrop-aic8800d80-ui", Some(r"Global\nekodrop-aic8800d80-ui"),
++            &pipe, &args[1..],
++        ) {
+             Ok(SingleInstanceOutcome::Primary(g)) => guard = Some(g),
+             Ok(SingleInstanceOutcome::ForwardedToExisting) => return,
+             Err(e) => {
+@@ -760,7 +766,7 @@ fn main() {
+         }
+         let (l, thread) = live::Live::start();
+         let launch = tx.clone();
+-        spawn_arg_pipe_listener(default_pipe_name(), stop.clone(), move |args| {
++        spawn_arg_pipe_listener(pipe, stop.clone(), move |args| {
+             let _ = launch.send(nekodrop_win_shell::contract::ShellEvent::SecondInstanceArgs(args));
+         });
+         ui.live = Some(l.clone());
+diff --git a/rust/crates/nekodrop-gpui/src/nearby.rs b/rust/crates/nekodrop-gpui/src/nearby.rs
+index b67445903f0470cabd043330f116474c4e004d02..d68076afc553deeacf9ca9ca9ca11f6a476e502e 100644
+--- a/rust/crates/nekodrop-gpui/src/nearby.rs
++++ b/rust/crates/nekodrop-gpui/src/nearby.rs
+@@ -103,6 +103,9 @@ impl Ui {
+                 (L::t("demo.readOnly"), String::new())
+             } else if self.state.version == 0 {
+                 (nekodrop_core::l10n::L::t("status.starting"), String::new())
++            } else if aic::PORTABLE && !self.demo && self.state.aic.channel.is_none()
++                && !self.state.protocols.iter().any(|p| p != "airdrop") {
++                ("选择信道开始搜索".into(), "在主界面点击 iPhone 或 iPad 接管网卡".into())
+             } else if self.state.online {
+                 (
+                     nekodrop_core::l10n::L::t("radar.looking"),
+@@ -115,6 +118,8 @@ impl Ui {
+                     nekodrop_core::l10n::L::t("airdrop.off"),
+                     L::t("radar.offProtocolHint"),
+                 )
++            } else if aic::PORTABLE && !self.demo {
++                ("等待传输引擎".into(), "请检查接收设置和网卡状态".into())
+             } else {
+                 (
+                     L::t("radar.waitingService"),
+diff --git a/rust/crates/nekodrop-gpui/src/network.rs b/rust/crates/nekodrop-gpui/src/network.rs
+index 25c473a2c5b9f9944fbe6a751816fa97f479152e..e5185a53aef8b162364ab134a3136e6dc6b7df4a 100644
+--- a/rust/crates/nekodrop-gpui/src/network.rs
++++ b/rust/crates/nekodrop-gpui/src/network.rs
+@@ -200,7 +200,12 @@ impl Ui {
+             }
+             _ => {}
+         }
+-        d = modes.place(d, &mut top);
++        if aic::PORTABLE {
++            d = self.aic_bar(d, top, forms::WIDTH, cx);
++            top += aic::BAR_HEIGHT + forms::GAP;
++        } else {
++            d = modes.place(d, &mut top);
++        }
+         let accept = n.accept.unwrap_or_else(|| {
+             ACCEPT
+                 .iter()
+diff --git a/rust/crates/nekodrop-gpui/src/pages.rs b/rust/crates/nekodrop-gpui/src/pages.rs
+index fbd8a478fd1a29047c6c355a2c2b1b7d0465032f..dcfce23ccad9f66c0ffae4048fac78c8f4848c1e 100644
+--- a/rust/crates/nekodrop-gpui/src/pages.rs
++++ b/rust/crates/nekodrop-gpui/src/pages.rs
+@@ -3,6 +3,56 @@ use super::*;
+ use nekodrop_core::{history::TransferRecord, media_and_folders::SendRules};
+ use nekodrop_core::l10n::L;
+ 
++// Win32 file APIs may return a verbatim path; desktop file associations
++// (including WPS Photos) commonly only accept ordinary drive paths.
++fn shell_path(path: &std::path::Path) -> std::path::PathBuf {
++    if let Some(s) = path.to_str().and_then(|s|s.strip_prefix(r"\\?\")) {
++        if let Some(share) = s.strip_prefix(r"UNC\") {
++            return format!(r"\\{share}").into();
++        }
++        if s.as_bytes().get(1..3)==Some(b":\\") && s.as_bytes()[0].is_ascii_alphabetic() {
++            return s.into();
++        }
++    }
++    path.to_owned()
++}
++
++fn previewable(p: &std::path::Path) -> bool {
++    let ext=p.extension().and_then(|e|e.to_str()).unwrap_or("").to_ascii_lowercase();
++    matches!(ext.as_str(),"png"|"jpg"|"jpeg"|"heic"|"heif"|"bmp"|"webp"|"gif"|
++        "tif"|"tiff"|"avif"|"mp4"|"mov"|"m4v"|"mkv"|"avi"|"webm"|"txt"|"pdf")
++}
++
++#[cfg(windows)]
++fn open_associated(p:&std::path::Path) -> Result<(),String> {
++    use std::os::windows::ffi::OsStrExt;
++    use windows_sys::Win32::UI::Shell::ShellExecuteW;
++    let path=shell_path(p);
++    let file:Vec<u16>=path.as_os_str().encode_wide().chain([0]).collect();
++    let verb:Vec<u16>="open".encode_utf16().chain([0]).collect();
++    let code=unsafe{ShellExecuteW(std::ptr::null_mut(),verb.as_ptr(),file.as_ptr(),
++        std::ptr::null(),std::ptr::null(),1)} as isize;
++    if code>32 {Ok(())} else {Err(format!("无法打开文件（Windows 错误 {code}），可点击文件夹查看"))}
++}
++
++#[cfg(test)]
++mod aic_preview_tests {
++use super::{shell_path,previewable};
++#[test]
++fn aic_preview_path_and_file_types() {
++    use std::path::Path;
++    for name in [r"C:\图片\刚收到 1.PNG",r"E:\test.HEIC",r"D:\photos\a.MOV"] {
++        let path=shell_path(Path::new(&format!(r"\\?\{name}")));
++        assert_eq!(path,Path::new(name));
++        assert!(previewable(&path));
++    }
++    assert_eq!(shell_path(Path::new(r"\\?\UNC\server\share\1.png")),Path::new(r"\\server\share\1.png"));
++    for name in ["a.lnk","test.jpg.exe","a.cmd","file.url","a.ps1"]{
++        assert!(!previewable(Path::new(name)));
++    }
++}
++}
++
+ /// Fallback advance for a character that cannot be measured directly: CJK
+ /// glyphs are a full em, other glyphs roughly 0.55 em (spaces 0.3 em).
+ fn fallback_char_width(ch: char, size: f32) -> f32 {
+@@ -298,7 +348,7 @@ impl Ui {
+             - if r.sent && full { resend_w + 4. } else { 0. }
+             - open_w;
+         let strip_x = if can_open {
+-            open_x - 26.
++            open_x - if r.link {26.} else {52.}
+         } else if full && can_resend {
+             width - 41. - resend_w
+         } else {
+@@ -356,6 +406,21 @@ impl Ui {
+         }
+         if can_open {
+             let x = open_x;
++            if !r.link {
++                let folder_id=r.id.clone();
++                row=row.child(click(
++                    icon(x-43.,h/2.-1.,"\u{e8b7}",13.,SUB),
++                    887000+i,cx,move|s,_,cx|{
++                        if let Some(p)=s.history_payload(&folder_id).and_then(|item|item.paths.iter()
++                            .map(std::path::Path::new).find(|p|p.exists())){
++                            let p=shell_path(p);
++                            if p.is_dir() {
++                                if std::process::Command::new("explorer.exe").arg(&p).spawn().is_err(){s.missing_history_item();}
++                            } else {cx.reveal_path(&p);}
++                        } else {s.missing_history_item();}
++                    }
++                ));
++            }
+             let copy_id = r.id.clone();
+             let open_id = r.id.clone();
+             row = row
+@@ -371,7 +436,7 @@ impl Ui {
+                         let paths = item
+                             .paths
+                             .iter()
+-                            .map(std::path::PathBuf::from)
++                            .map(|p|shell_path(std::path::Path::new(p)))
+                             .collect::<Vec<_>>();
+                         let result = nekodrop_win_shell::clipboard::set_clipboard_dual(
+                             &paths,
+@@ -407,12 +472,20 @@ impl Ui {
+                             .map(std::path::Path::new)
+                             .find(|p| p.exists())
+                         {
+-                            if path.is_dir() {
+-                                let _ =
+-                                    std::process::Command::new("explorer.exe").arg(path).spawn();
+-                            } else {
+-                                cx.reveal_path(path);
++                            let path=shell_path(path);
++                            #[cfg(windows)]
++                            if path.is_dir() || previewable(&path) {
++                                // Windows can pump a nested focus event while resolving an
++                                // association. Do not enter the shell with GPUI borrowed.
++                                if std::thread::Builder::new().name("aic-open-item".into()).spawn(move || {
++                                    if let Err(e)=open_associated(&path){
++                                        rfd::MessageDialog::new().set_title("NekoDrop")
++                                            .set_description(e).show();
++                                    }
++                                }).is_err(){s.state.error="无法启动查看器".into();cx.notify();}
++                                return;
+                             }
++                            cx.reveal_path(&path);
+                         } else {
+                             s.missing_history_item();
+                         }
+diff --git a/rust/crates/nekodrop-gpui/src/preferences.rs b/rust/crates/nekodrop-gpui/src/preferences.rs
+index 666a8b125e09107bf776720b2d272b5537869986..30cbb76c40ef43a4f824a05500db034ecc458d4b 100644
+--- a/rust/crates/nekodrop-gpui/src/preferences.rs
++++ b/rust/crates/nekodrop-gpui/src/preferences.rs
+@@ -357,6 +357,9 @@ impl Ui {
+             7 => {
+                 let mut top = 16.;
+                 list = self.about_header(list, &mut top, win, cx);
++                if aic::PORTABLE {
++                    return self.about_support(list, &mut top, cx);
++                }
+                 let mut checks = self.update_heading(cx);
+                 if !self.prefs.updates_expanded {
+                     list = checks.place(list, &mut top);
+diff --git a/rust/crates/nekodrop-gpui/src/quick.rs b/rust/crates/nekodrop-gpui/src/quick.rs
+index a364d049dbf4652e241439118d6a459426f9858f..b7b22f6888f0e0043f57f319acb094556ee78a99 100644
+--- a/rust/crates/nekodrop-gpui/src/quick.rs
++++ b/rust/crates/nekodrop-gpui/src/quick.rs
+@@ -141,14 +141,17 @@ impl Ui {
+             12.,
+             y + 16.,
+             230.,
+-            L::t("tray.mode"),
++            if aic::PORTABLE { "AIC8800D80".into() } else { L::t("tray.mode") },
+             11.,
+             SUB,
+         ));
+         y += 28.;
+         let wifi = &self.state.wifi;
+         let lan_only = wifi["lanOnly"] == true;
+-        if lan_only {
++        if aic::PORTABLE {
++            menu = menu.child(txt(16., y + 15., 228., self.state.aic.label(), 12., INK));
++            y += 30.;
++        } else if lan_only {
+             menu = menu.child(txt(16., y + 20., 226., L::t("lan.network"), 12., INK))
+                 .child(txt(16., y + 48., 226., L::t("lan.noAir"), 12., SUB));
+             y += 96.;
+@@ -192,7 +195,8 @@ impl Ui {
+             s.quick_popup=None;s.links_ui.home()
+         }));
+         y+=30.;
+-        let status = if lan_only { "LAN".to_owned() } else { channel_tip(wifi, self.demo) };
++        let status = if aic::PORTABLE { "单信道 · 主界面切换".to_owned() }
++            else if lan_only { "LAN".to_owned() } else { channel_tip(wifi, self.demo) };
+         menu = menu
+             .child(at(12., y + 8., 238., 1.).bg(rgb(EDGE)))
+             .child(
+diff --git a/rust/crates/nekodrop-gpui/src/radar.rs b/rust/crates/nekodrop-gpui/src/radar.rs
+index b750c026a3a6ded12bada78b767dca29a63bbf19..c26c6704536d9a64f79b6b2d742ce33f94907481 100644
+--- a/rust/crates/nekodrop-gpui/src/radar.rs
++++ b/rust/crates/nekodrop-gpui/src/radar.rs
+@@ -576,7 +576,11 @@ impl Ui {
+         // Other active transports also discover devices when AirDrop is unavailable.
+         let ready = !self.offline && (self.demo || self.state.protocols.iter().any(|v| {
+             if v == "airdrop" {
+-                air && matches!(radio, None | Some("on" | "ready"))
++                air && if self.live.is_some() && aic::PORTABLE {
++                    self.state.aic.channel.is_some() && !self.state.aic.busy
++                } else {
++                    matches!(radio, None | Some("on" | "ready"))
++                }
+             } else {
+                 true
+             }
+@@ -585,7 +589,7 @@ impl Ui {
+             && !self.demo
+             && (radio == Some("standby")
+                 || (radio == Some("off") && self.state.wifi["mode"] == "ondemand"));
+-        let starting = air && !self.demo && radio == Some("starting");
++        let starting = air && !self.demo && (radio == Some("starting") || self.state.aic.busy);
+         let transferring = self.state.devices.iter().any(nearby::transferring);
+         let listening = ready && self.state.online && win.is_window_active() && hint.is_none();
+         let animate = (listening || transferring) && mode == 0 && !self.still && {
+@@ -742,6 +746,23 @@ impl Ui {
+         if self.demo || self.live.is_none() {
+             return None;
+         }
++        if aic::PORTABLE {
++            if self.channels_closed() {
++                return Some((L::t("status.off"), L::t("radar.offHint"), SUB));
++            }
++            if self.state.aic.busy {
++                return Some(("正在切换网卡".into(), self.state.aic.label(), INK));
++            }
++            if self.state.aic.channel.is_some() {
++                if self.options.first() == Some(&false) {
++                    return Some(("AirDrop 接收已关闭".into(), "点击窗口顶部的状态菜单，开启允许接收".into(), SUB));
++                }
++                if !self.state.protocols.iter().any(|p| p == "airdrop") {
++                    return Some(("AirDrop 引擎尚未就绪".into(), self.state.error.clone(), SUB));
++                }
++            }
++            return None;
++        }
+         let wifi = &self.state.wifi;
+         if wifi["lanOnly"] == true {
+             return Some((L::t("lan.noAir"), L::t("lan.hint"), SUB));
+@@ -791,7 +812,8 @@ impl Ui {
+     }
+     pub(super) fn status_button(&self,root:Div,height:f32,cx:&mut Context<Self>)->Div{
+         let closed=self.channels_closed();
+-        let ready=!closed && (self.demo || self.state.online);
++        let ready=!closed && (self.demo || self.state.protocols.iter().any(|p|
++            p != "airdrop" || !aic::PORTABLE || (self.state.aic.channel.is_some() && !self.state.aic.busy)));
+         let label=if closed{L::t("pill.off")}else if ready{L::t("pill.ready")}
+             else if self.live.is_none(){L::t("pill.preview")}
+             else if self.state.version==0{L::t("status.starting")}else{L::t("pill.waiting")};
+@@ -1006,6 +1028,10 @@ impl Ui {
+                     ))
+             }
+         }
++        let top = if !send && aic::PORTABLE {
++            root = self.aic_bar(root, top, width, cx);
++            top + aic::BAR_HEIGHT
++        } else { top };
+         let banner=send && !self.state.default_dispatch.is_null();
+         let n=self.state.devices.len();
+         let tiles=n>0 && (self.mode!=0 || n>8);
+diff --git a/rust/crates/nekodrop-gpui/src/radio.rs b/rust/crates/nekodrop-gpui/src/radio.rs
+index cb8aa93c49fa9ddab5a09db1fce72fd0773e6fa8..8c891fd67c07d911378cc6cef5f04e6baaa07f2b 100644
+--- a/rust/crates/nekodrop-gpui/src/radio.rs
++++ b/rust/crates/nekodrop-gpui/src/radio.rs
+@@ -55,7 +55,10 @@ impl Radio {
+         let data = core.paths().settings.parent().unwrap_or_else(|| Path::new("."));
+         self.refresh_wake_policy(&nekodrop_core::identity::apple_profile(data), s);
+         // Quick Share uses its own BLE proxy, not the AirDrop wake listener.
+-        if !s.quick_share_on || (self.wake.is_none() && !core.lan_only()) {
++        // AIC has no service wake watcher. Quick Share still needs its own
++        // optional BLE proxy when enabled in settings.
++        let standalone = crate::aic::PORTABLE && !cfg!(test);
++        if !s.quick_share_on || (self.wake.is_none() && !core.lan_only() && !standalone) {
+             if let Some(q) = self.quick.take() {
+                 q.stop()
+             }
+diff --git a/rust/crates/nekodrop-gpui/src/shell.rs b/rust/crates/nekodrop-gpui/src/shell.rs
+index 9d1651cb2d7ebeaf65b76dbf6331911d4eea7013..09175f48d1c0ee4cc01d9cd0482453e5297597d0 100644
+--- a/rust/crates/nekodrop-gpui/src/shell.rs
++++ b/rust/crates/nekodrop-gpui/src/shell.rs
+@@ -75,14 +75,20 @@ pub(super) fn snapshot(s: &Settings, state: &Snapshot) -> ShellUiSnapshot {
+                 name:d.name,protocol:d.protocol,key:d.key
+             }).collect(),
+         strings: ShellLocalizedStrings::from_core_l10n(),
+-        air_state: state.wifi["radio"]
+-            .as_str()
+-            .unwrap_or("service_stopped")
+-            .into(),
++        air_state: if aic::PORTABLE {
++            if state.aic.busy { "starting" }
++            else if state.aic.error { "error" }
++            else if !s.discoverable { "off" }
++            else if state.aic.channel.is_none() { "standby" }
++            else if state.protocols.iter().any(|p| p == "airdrop") { "ready" }
++            else { "starting" }
++        } else {
++            state.wifi["radio"].as_str().unwrap_or("service_stopped")
++        }.into(),
+         plugin_tray_menus: state.tray_groups.clone(),
+         tray_icon_mode: s.tray_icon.clone(),
+         allow_discoverable: s.discoverable,
+-        mode: state.wifi["mode"].as_str().unwrap_or("off").into(),
++        mode: if aic::PORTABLE { "aic" } else { state.wifi["mode"].as_str().unwrap_or("off") }.into(),
+         auto_accept_mode: s.auto_accept_mode.clone(),
+         finder_look: state.finder_look,
+         drag_float_enabled: state.options.get(preferences::FLOAT_OPTION).copied().unwrap_or(false),
+@@ -135,15 +141,8 @@ pub fn start(
+     settings.finder_look = base.state.finder_look;
+     settings.drag_float_window = false; // wait for the module-filtered snapshot
+     L::use_lang(&settings.language);
+-    use nekodrop_win_shell::shell_reg;
+-    shell_reg::set_identity();
+-    if std::env::current_exe().is_ok_and(|exe| {
+-        exe.with_file_name("nekodrop-engine.exe").is_file()
+-            || exe.with_file_name("nekodrop-service-rs.exe").is_file()
+-    }) {
+-        shell_reg::register_shell(settings.start_with_windows, L::code(), &L::t("verb"));
+-        shell_reg::register_identity();
+-    }
++    // A portable build must leave the installed application's shell verbs,
++    // startup registration and toast activation identity alone.
+     let host = NativeHost::start_with_menu(
+         settings.clone(),
+         snapshot(&settings, &base.state),
+@@ -167,6 +166,17 @@ fn discovery_panel(page: Page, tab: Option<usize>) -> bool {
+     page == Send || (page == Main && tab.is_none())
+ }
+ 
++fn new_offer(previous: &[serde_json::Value], next: &[serde_json::Value]) -> bool {
++    next.iter().any(|peer| {
++        let ask = &peer["ask"];
++        ask["receiving"] == false
++            && ask["id"].as_str().is_some_and(|id| !id.is_empty())
++            && !previous.iter().any(|old| {
++                old["protocol"] == peer["protocol"] && old["ask"]["id"] == ask["id"]
++            })
++    })
++}
++
+ async fn drive(
+     cx: &mut AsyncApp,
+     mut ui: Ui,
+@@ -191,24 +201,17 @@ async fn drive(
+         let mut toggle = false;
+         let mut finder_sync = false;
+         if let Some(state) = l.changed(ui.state.version) {
++            // Background offers use the same GPUI Accept/Decline controls as
++            // foreground transfers. No registry-backed toast activation.
++            if !foreground && new_offer(&ui.state.raw_peers, &state.devices) {
++                open = Some(Main);
++            }
+             if state.saved != ui.state.saved {
+                 if let Ok(s) = repo.load() {
+                     let language_changed = settings.language != s.language;
+                     if language_changed {
+                         L::use_lang(&s.language);
+                     }
+-                    if settings.start_with_windows != s.start_with_windows || language_changed {
+-                        if let Ok(exe)=std::env::current_exe(){
+-                            if exe.with_file_name("nekodrop-engine.exe").is_file() ||
+-                               exe.with_file_name("nekodrop-service-rs.exe").is_file(){
+-                                if language_changed {
+-                                    nekodrop_win_shell::shell_reg::register_shell(s.start_with_windows, L::code(), &L::t("verb"));
+-                                } else {
+-                                    nekodrop_win_shell::shell_reg::register_startup(&exe.to_string_lossy(),s.start_with_windows);
+-                                }
+-                            }
+-                        }
+-                    }
+                     settings = s
+                 }
+             }
+@@ -238,7 +241,7 @@ async fn drive(
+  if !enable||rfd::MessageDialog::new().set_title("NekoDrop").set_description(L::t("recv.autoAcceptAsk")).set_buttons(rfd::MessageButtons::YesNo).show()==rfd::MessageDialogResult::Yes{
+  l.send(Action::Settings(json!({"AutoAcceptMode":if enable{"everyone"}else{"off"},"Ask":!enable})))}
+  }
+- E::TraySelectMode(mode)=>l.send(Action::Service(json!({"do":"mode","mode":mode}))),
++ E::TraySelectMode(_)=>open=Some(Main),
+  E::DragFloatLookingChanged(on)=>{looking=on;l.send(Action::Look(visible||looking,visible))}
+  E::DragFloatClear=>l.send(Action::Clear),
+  E::DragFloatRemoveStaged(path)=>l.send(Action::Unstage(path)),
+@@ -462,6 +465,15 @@ mod transfer_tests {
+     use super::{Settings, Snapshot, json, snapshot};
+     use nekodrop_win_shell::tray::{TrayReceiveState::*, tray_receive_status};
+     #[test]
++    fn new_offer_opens_only_once_and_never_for_auto_accepted_items() {
++        let waiting = json!({"protocol":"airdrop","ask":{"id":"r1","receiving":false}});
++        let receiving = json!({"protocol":"airdrop","ask":{"id":"r2","receiving":true}});
++        let peers = [waiting, receiving];
++        assert!(super::new_offer(&[], &peers));
++        assert!(!super::new_offer(&peers, &peers));
++        assert!(!super::new_offer(&[], &peers[1..]));
++    }
++    #[test]
+     fn settings_do_not_hold_the_radio_but_returning_to_radar_does() {
+         use super::{Page::*, discovery_panel, navigation};
+         for tab in 0..=crate::apps::FIRST + 1 {
+diff --git a/rust/crates/nekodrop-gpui/src/wireless.rs b/rust/crates/nekodrop-gpui/src/wireless.rs
+index c52d81a58d3f7b7a3edc7f4591cfbc6c106eead3..780505ef1e4b46a69cb6e0808db167a54361ae1d 100644
+--- a/rust/crates/nekodrop-gpui/src/wireless.rs
++++ b/rust/crates/nekodrop-gpui/src/wireless.rs
+@@ -236,6 +236,9 @@ impl Ui {
+         let viewport=(f32::from(w.viewport_size().height) - top_inset - bottom_inset - 52.).max(1.);
+         let root=d.child(at(16.,top - 32.,forms::WIDTH-32.,32.).flex().items_center()
+             .child(strong(label("Wi-Fi",20.,INK))));
++        if aic::PORTABLE {
++            return self.aic_details(root, top + 10., cx);
++        }
+         let pan = cx.listener(|ui, e: &ScrollWheelEvent, w, cx| {
+             #[cfg(windows)]
+             if super::touch::pan_delta().is_some() {
+diff --git a/rust/crates/nekodrop-win-shell/src/host.rs b/rust/crates/nekodrop-win-shell/src/host.rs
+index edfd7d89fed4ec6d3ec008e7d9a87695701966fa..b84cd64c4f9a1692ea7ced7b3420e1e0206a025f 100644
+--- a/rust/crates/nekodrop-win-shell/src/host.rs
++++ b/rust/crates/nekodrop-win-shell/src/host.rs
+@@ -251,8 +251,8 @@ impl Popup {
+                 },
+                 L::t("tray.autoAccept")
+             ),
+-            L::t("tray.mode") + "   ‹",
+-            L::t("wifi.tray"),
++            if snap.mode == "aic" { "AIC8800D80 · 切换信道".into() } else { L::t("tray.mode") + "   ‹" },
++            if snap.mode == "aic" { "网卡状态".into() } else { L::t("wifi.tray") },
+             L::t("tray.settings"),
+             L::t("tray.report"),
+             L::t("tray.quit"),
+@@ -1161,6 +1161,7 @@ fn run(
+                                     emit(ShellEvent::TrayToggleDiscoverable(!settings.discoverable))
+                                 }
+                                 (Panel::Menu, Some(2)) => emit(ShellEvent::TrayToggleAutoAccept),
++                                (Panel::Menu, Some(3)) if p.snap.mode == "aic" => emit(ShellEvent::TrayOpenMain),
+                                 (Panel::Menu, Some(3)) => show = Some(Panel::Modes),
+                                 (Panel::Menu, Some(4)) => emit(ShellEvent::TrayOpenWifi),
+                                 (Panel::Menu, Some(i)) if i >= 5 && i < 5 + p.extra.len() => {
+@@ -1286,7 +1287,7 @@ fn run(
+                     WM_TIMER => {
+                         if let Some(p) = &mut panel {
+                             let hit = p.hit();
+-                            if p.kind == Panel::Menu && hit == Some(3) {
++                            if p.kind == Panel::Menu && hit == Some(3) && p.snap.mode != "aic" {
+                                 show = Some(Panel::Modes);
+                             }
+                             if hit != p.hover {
+@@ -1541,19 +1542,23 @@ impl<'a> TrayMenu<'a> {
+             AppendMenuW(menu, MF_SEPARATOR, 0, None).ok()?;
+             append(menu, 2, &t.tray_receive, check(snapshot.allow_discoverable))?;
+             append(menu, 3, &t.tray_auto_accept, check(snapshot.auto_accept_mode != "off"))?;
+-            let sub = CreatePopupMenu().ok()?;
+-            if append(menu, sub.0 as usize, &t.tray_mode, MF_POPUP).is_none() {
+-                let _ = DestroyMenu(sub);
+-                return None;
+-            }
+-            for (id, mode, title) in [
+-                (4, "concurrent", &t.mode_concurrent_short),
+-                (5, "ondemand", &t.mode_ondemand_short),
+-                (6, "off", &t.mode_off_short),
+-            ] {
+-                append(sub, id, title, check(snapshot.mode == mode))?;
++            if snapshot.mode == "aic" {
++                append(menu, 7, "AIC8800D80 · 网卡与信道", MF_STRING)?;
++            } else {
++                let sub = CreatePopupMenu().ok()?;
++                if append(menu, sub.0 as usize, &t.tray_mode, MF_POPUP).is_none() {
++                    let _ = DestroyMenu(sub);
++                    return None;
++                }
++                for (id, mode, title) in [
++                    (4, "concurrent", &t.mode_concurrent_short),
++                    (5, "ondemand", &t.mode_ondemand_short),
++                    (6, "off", &t.mode_off_short),
++                ] {
++                    append(sub, id, title, check(snapshot.mode == mode))?;
++                }
++                append(menu, 7, &t.wifi_tray, MF_STRING)?;
+             }
+-            append(menu, 7, &t.wifi_tray, MF_STRING)?;
+             for group in &snapshot.plugin_tray_menus {
+                 if group.items.is_empty() { continue; }
+                 AppendMenuW(menu, MF_SEPARATOR, 0, None).ok()?;
+@@ -1579,7 +1584,7 @@ impl<'a> TrayMenu<'a> {
+             1 => ShellEvent::TrayOpenMain,
+             2 => ShellEvent::TrayToggleDiscoverable(!snapshot.allow_discoverable),
+             3 => ShellEvent::TrayToggleAutoAccept,
+-            4..=6 => ShellEvent::TraySelectMode(
++            4..=6 if snapshot.mode != "aic" => ShellEvent::TraySelectMode(
+                 ["concurrent", "ondemand", "off"][(cmd - 4) as usize].into(),
+             ),
+             7 => ShellEvent::TrayOpenWifi,
+@@ -1613,6 +1618,22 @@ fn native_menu(hwnd: HWND, snapshot: &ShellUiSnapshot) -> Option<ShellEvent> {
+ mod menu_tests {
+     use super::*;
+     #[test]
++    fn aic_has_a_single_adapter_entry_and_no_service_modes() {
++        let snap = ShellUiSnapshot {
++            mode: "aic".into(),
++            strings: crate::contract::ShellLocalizedStrings::from_core_l10n(),
++            ..Default::default()
++        };
++        let menu = TrayMenu::build(&snap).unwrap();
++        unsafe {
++            assert_eq!(GetMenuItemCount(menu.handle), 10);
++            assert_eq!(GetMenuItemID(menu.handle, 4), 7);
++            assert!(GetSubMenu(menu.handle, 4).is_invalid());
++        }
++        assert!(matches!(menu.event(&snap, 7), Some(ShellEvent::TrayOpenWifi)));
++        assert!((4..=6).all(|cmd| menu.event(&snap, cmd).is_none()));
++    }
++    #[test]
+     fn taskbar_restart_requires_a_registered_message() {
+         assert!(!taskbar_restart(0, 0));
+         assert!(!taskbar_restart(WM_TIMER, 0xc123));
+diff --git a/rust/crates/nekodrop-win-shell/src/toast.rs b/rust/crates/nekodrop-win-shell/src/toast.rs
+index c47860427644fb480829d0b9f5b3ce4824dd4379..36c68d0d62ccf2b1193d454e8b682b4f93366ed2 100644
+--- a/rust/crates/nekodrop-win-shell/src/toast.rs
++++ b/rust/crates/nekodrop-win-shell/src/toast.rs
+@@ -5,6 +5,7 @@ use crate::contract::ToastPayload;
+ use crate::shell_reg::{register_identity, register_protocol, AUMID};
+ use nekodrop_core::media_and_folders::MediaTypes;
+ use std::path::Path;
++use std::sync::atomic::{AtomicBool, Ordering};
+ use windows::core::HSTRING;
+ use windows::Data::Xml::Dom::XmlDocument;
+ use windows::UI::Notifications::{
+@@ -302,7 +303,18 @@ pub fn build_toast_xml(payload: &ToastPayload) -> (String, Option<String>, Optio
+     }
+ }
+ 
++// Set once before starting the portable UI. Registering the shared protocol
++// here would redirect the installed client's notification actions.
++static IN_APP_ONLY: AtomicBool = AtomicBool::new(false);
++
++pub fn use_in_app_notifications() {
++    IN_APP_ONLY.store(true, Ordering::Relaxed);
++}
++
+ pub fn show_toast(payload: &ToastPayload) -> Option<String> {
++    if IN_APP_ONLY.load(Ordering::Relaxed) {
++        return None;
++    }
+     if let Ok(exe) = std::env::current_exe() {
+         register_protocol(&exe.to_string_lossy());
+     }
+@@ -316,6 +328,9 @@ pub fn show_toast(payload: &ToastPayload) -> Option<String> {
+ }
+ 
+ pub fn dismiss_ask(id: &str) {
++    if IN_APP_ONLY.load(Ordering::Relaxed) {
++        return;
++    }
+     remove_tag(&format!("ask-{id}"));
+ }
+ 
+diff --git a/sdk/radio/cases.json b/sdk/radio/cases.json
+index a4ec2b0ec1f10182530568215885779de2586152..47330978375f0b0f6c03f9928c5a023f73a9291d 100644
+--- a/sdk/radio/cases.json
++++ b/sdk/radio/cases.json
+@@ -35,6 +35,22 @@
+     "USB\\VID_A69C&PID_8D81&REV_0100&MI_02",
+     "L5"
+   ],
++  [
++    "USB\\VID_368B&PID_8D81&REV_0100&MI_02",
++    "L5"
++  ],
++  [
++    "USB\\VID_368B&PID_8D81&REV_0100&MI_00",
++    "interface-mismatch"
++  ],
++  [
++    "USB\\VID_368B&PID_8D81&REV_0100",
++    "research"
++  ],
++  [
++    "USB\\VID_368B&PID_8D81&MI_01",
++    "research"
++  ],
+   [
+     "USB\\VID_0BDA&PID_C820&MI_00",
+     "interface-mismatch"
+diff --git a/sdk/radio/catalog.json b/sdk/radio/catalog.json
+index e3a469298249733030a5507e4c50872e49fe9304..a4a0aecc1fe60ecd11071c1d038ed9caaffcaacc 100644
+--- a/sdk/radio/catalog.json
++++ b/sdk/radio/catalog.json
+@@ -250,6 +250,15 @@
+       "level": "L4",
+       "next": "ASUS USB-AC58 draft. Needs a build and hardware verification."
+     },
++    "USB:368B:8D81:00": {
++      "level": "interface-mismatch",
++      "next": "Bluetooth interface. Leave it on BTHUSB. Only MI_02 is the Wi-Fi candidate."
++    },
++    "USB:368B:8D81:02": {
++      "issue": 630,
++      "level": "L5",
++      "next": "AIC8800D80 Wi-Fi. Local lab only: REV_0100, LMAC 06090101, Windows 10 on-demand AirDrop in local prototype: iPhone both ways on 149, iPad both ways on 6 with home Wi-Fi connected. Not a bundled profile. Keep the vendor driver. #630 concerns another VID."
++    },
+     "USB:A69C:8D81:02": {
+       "issue": 630,
+       "level": "L5",
+diff --git a/sdk/radio/routes.json b/sdk/radio/routes.json
+index b5d9db9a2cb718798cc7870ce70c43ce62c61af1..35b6e319635b165ba22fceeea5a61762e98b6b81 100644
+--- a/sdk/radio/routes.json
++++ b/sdk/radio/routes.json
+@@ -2,6 +2,8 @@
+   "PCI:8086:4D40": {"level":"research","issue":655,"next":"Obtain full SUBSYS and REV. Only 00948086 is the AX211 candidate in #655."},
+   "PCI:8086:4D40:00948086": {"level":"L2","issue":655,"backend":"iwxradio","next":"Compare #383 A840 GF, RF, firmware and upstream board match. No 4D40 hardware validation yet."},
+   "USB:A69C:8D81:02": {"level":"L5","issue":630,"next":"AIC8800D80 MI_02: community RX observations; need over-air TX confirmation on a second device."},
++  "USB:368B:8D81:02": {"level":"L5","issue":630,"next":"AIC8800D80 Wi-Fi. Local lab only: REV_0100, LMAC 06090101, Windows 10 on-demand AirDrop in local prototype: iPhone both ways on 149, iPad both ways on 6 with home Wi-Fi connected. Not a bundled profile. Keep the vendor driver. #630 concerns another VID."},
++  "USB:368B:8D81:00": {"level":"interface-mismatch","next":"Bluetooth interface. Leave it on BTHUSB. Only MI_02 is the Wi-Fi candidate."},
+   "PCI:8086:3165": {"level":"LAN-only","next":"Keep Windows Wi-Fi. LAN sharing is not AWDL support."},
+   "PCI:8086:E340:03148086": {"level":"L3","issue":654,"backend":"iwxradio","next":"BE213 experimental board; review PR #654. Not in the built-in catalog."},
+   "USB:0B05:19AA": {"level":"L4","issue":574,"next":"ASUS USB-AC58 draft. Needs a build and hardware verification."},

@@ -723,7 +723,7 @@ index 3d3cbffc1ec8ae2e35ed2edacd25cf412043c69f..b3d4e02d5adad34a5633722a46096c64
          let options = &self.prefs.hardware;
          let card = frame["card"].as_str().unwrap_or_default();
 diff --git a/rust/crates/nekodrop-gpui/src/live.rs b/rust/crates/nekodrop-gpui/src/live.rs
-index 5d18196afec00bd8f3b387225a22896a6234ce23..7e5cd63408df8be4b27876aa6390ebb8f95a3af9 100644
+index 5d18196afec00bd8f3b387225a22896a6234ce23..27409589150a011bcfff177167b7f675ce13273d 100644
 --- a/rust/crates/nekodrop-gpui/src/live.rs
 +++ b/rust/crates/nekodrop-gpui/src/live.rs
 @@ -53,6 +53,7 @@ struct Desktop {
@@ -832,6 +832,15 @@ index 5d18196afec00bd8f3b387225a22896a6234ce23..7e5cd63408df8be4b27876aa6390ebb8
      let (tx, rx) = mpsc::unbounded_channel();
      let data = Arc::new(Mutex::new(Snapshot::default()));
      let out = data.clone();
+@@ -2181,7 +2202,7 @@ fn upgrade_settings_window() {
+             assert!(!std::env::current_exe().unwrap().with_file_name("nekodrop-service-rs.exe").exists());
+             assert!(!std::env::current_exe().unwrap().with_file_name("nekodrop-engine.exe").exists());
+             ui.live = Some(l.clone());
+-            let (tx, rx) = std::sync::mpsc::channel();
++            let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+             super::shell::start(&ui, cx, tx, rx).unwrap();
+             let link = l.clone();
+             cx.spawn(async move |cx| {
 diff --git a/rust/crates/nekodrop-gpui/src/live/mcp.rs b/rust/crates/nekodrop-gpui/src/live/mcp.rs
 index a007c7b7f9709d07eecf433925dd6ea86aba5e3b..1dda620b71d1d013df7684dc03c5590e5ca425d7 100644
 --- a/rust/crates/nekodrop-gpui/src/live/mcp.rs

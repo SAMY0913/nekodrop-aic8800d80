@@ -6,6 +6,8 @@
 
 This project adds an AIC radio backend to [nekodrop](https://github.com/zheznanohana/nekodrop). iPhone and iPad users send and receive files through the built-in AirDrop share sheet. The Windows client uses nekodrop's native GPUI radar. Transfers succeeded in all four directions across the prototype and desktop builds on one Windows 10 PC.
 
+
+**[v0.2.0](CHANGELOG.md)** · Click the tray icon once to bring the window forward. Choose **Save folder** beside **All history** to change where files are received. On specific USB failures, the controller can restart the Wi-Fi interface and retry once. [Recovery limits](docs/en/recovery.md)
 [Hardware](#check-the-hardware-id) · [How it works](docs/en/how-it-works.md) · [Build](docs/en/build.md) · [Test results](docs/en/results.md) · [Recovery](docs/en/recovery.md)
 
 > [!IMPORTANT]

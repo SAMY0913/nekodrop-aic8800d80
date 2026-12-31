@@ -67,6 +67,56 @@ function Set-AicRunIdentity {
     }
     $env:AIC_RUN_ID=$token
 }
+function Test-StartupAllowed {
+    return (!$Custom -or (!$controller.HasExited -and !(Test-Path -LiteralPath "$build\end-session.flag")))
+}
+function Wait-WifiBinding {
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    $stable=0
+    do {
+        if(!(Test-StartupAllowed)){throw 'Startup cancelled'}
+        $list=@(Get-CimInstance Win32_PnPEntity -Filter "PNPDeviceID LIKE 'USB%VID_368B&PID_8D81%'" | Where-Object Present)
+        $w=@($list | Where-Object {$_.HardwareID -contains $wifiId})
+        $b=@($list | Where-Object {$_.HardwareID -contains $btId})
+        if($w.Count -gt 1 -or $b.Count -gt 1 -or
+           ($w.Count -and $w[0].PNPDeviceID -ne $targetId) -or
+           ($b.Count -and $b[0].PNPDeviceID -ne $btInstance)){throw 'USB identity changed'}
+        if($w.Count -eq 1 -and $b.Count -eq 1 -and $w[0].Service -eq 'WinUSB' -and
+           $w[0].ConfigManagerErrorCode -eq 0 -and $b[0].Service -eq 'BTHUSB' -and $b[0].ConfigManagerErrorCode -eq 0){
+            $stable++
+            if($stable -ge 2){return}
+        }else{$stable=0}
+        Start-Sleep -Milliseconds 450
+    }while($timer.Elapsed.TotalSeconds -lt 14)
+    throw 'Wi-Fi binding did not stabilize'
+}
+function Get-StartupFailure([int]$Code,[string]$OutText,[string]$ErrText,[double]$Seconds){
+    if(!$OutText.StartsWith('USB verified 368B:8D81 REV_0100 MI_02; bulk 01/81/02')){return}
+    # Called only after the worker has exited. A stop request takes priority.
+    if($Code -eq 6 -and $OutText -match '(?m)^requested=(5745|2437) MHz index=\d+ confirmed=\1 MHz' -and
+       $OutText -match '(?m)^Discovery: submitted=[1-9]\d* ' -and
+       $ErrText -match '(?m)^(no confirmation for 0008|(?:overlapped )?RX error \d+)\r?$'){return 'radio-lost'}
+    if($Seconds -gt 12){return}
+    if($Code -eq 5 -and $ErrText.Trim() -match '^MM_VERSION_CFM timeout\r?\nMM_VERSION_CFM timeout$' -and $OutText -notmatch 'MM_VERSION_CFM lmac='){return 'firmware'}
+    if($Code -eq 6 -and $OutText -match '(?m)^AirDrop client connections=0 ' -and
+       $OutText -match '(?m)^Discovery: submitted=0 confirmations=0 fw_done=0 failed=1 '){return 'first-write'}
+}
+function Restart-WifiFunction {
+    Wait-WifiBinding
+    $cleanup=[Diagnostics.Stopwatch]::StartNew()
+    while((Get-Process -Name nekodrop-radio-aic,nekodrop-engine,awdld -ErrorAction SilentlyContinue) -or
+          (Get-NetAdapter -Name awdl0 -IncludeHidden -ErrorAction SilentlyContinue)){
+        if(!(Test-StartupAllowed)){throw 'Startup cancelled'}
+        if($cleanup.Elapsed.TotalSeconds -gt 12){throw 'Radio still in use'}
+        Start-Sleep -Milliseconds 400
+    }
+    Wait-WifiBinding
+    if(!(Test-StartupAllowed)){throw 'Startup cancelled'}
+    & "$env:windir\System32\pnputil.exe" /restart-device $targetId | Out-Null
+    if($LASTEXITCODE -ne 0){throw "Wi-Fi restart failed: $LASTEXITCODE"}
+    Start-Sleep -Milliseconds 950
+    Wait-WifiBinding
+}
 Start-Transcript -Path "$build\last-session.txt" -Force | Out-Null
 try {
     Clear-AicTrust
@@ -100,7 +150,9 @@ public static class AicDevice {
             $ok=Get-AuthenticodeSignature $cat
             if ($ok.Status -ne 'Valid' -or $ok.SignerCertificate.Thumbprint -ne $thumb){throw "Signature: $($ok.Status)"}
             Assert-FileDigest $inf $infDigest
-            $null=Get-AicDevice $wifiId
+            $targetId=(Get-AicDevice $wifiId).PNPDeviceID
+            $btInstance=(Get-AicDevice $btId).PNPDeviceID
+            if(!(Test-StartupAllowed)){throw 'Startup cancelled'}
             $reboot=$false
             $changed=$true
             if(![AicDevice]::UpdateDriverForPlugAndPlayDevicesW([IntPtr]::Zero,$wifiId,$inf,5,[ref]$reboot)) {
@@ -112,27 +164,37 @@ public static class AicDevice {
             Clear-AicTrust
         }
         Start-Sleep -Milliseconds 700
-        $dev=Get-AicDevice $wifiId
-        if($dev.Service -ne 'WinUSB' -or $dev.ConfigManagerErrorCode -ne 0 -or (Get-AicDevice $btId).Service -ne 'BTHUSB') {throw 'Unexpected device binding'}
-        Assert-FileDigest $exe $ExeSha256
-        $p=Start-Process -FilePath $exe -ArgumentList "--$Mode" -WindowStyle Hidden -RedirectStandardOutput "$build\probe.out" -RedirectStandardError "$build\probe.err" -PassThru
-        try {
-            while(!$p.WaitForExit(2000)){
-                if($controller.HasExited){
-                    if(!$p.WaitForExit(12000)){throw 'Controller closed unexpectedly'}
-                    break
+        Wait-WifiBinding
+        for($attempt=0;$attempt -lt 2;$attempt++){
+            if(!(Test-StartupAllowed)){return}
+            Assert-FileDigest $exe $ExeSha256
+            $runTime=[Diagnostics.Stopwatch]::StartNew()
+            $p=Start-Process -FilePath $exe -ArgumentList "--$Mode" -WindowStyle Hidden -RedirectStandardOutput "$build\probe.out" -RedirectStandardError "$build\probe.err" -PassThru
+            try {
+                while(!$p.WaitForExit(2000)){
+                    if($controller.HasExited){
+                        if(!$p.WaitForExit(12000)){throw 'Controller closed unexpectedly'}
+                        break
+                    }
+                    if(Test-Path -LiteralPath "$build\end-session.flag"){
+                        if(!$p.WaitForExit(30000)){throw 'Radio stop timed out'}
+                        break
+                    }
                 }
-                if(Test-Path -LiteralPath "$build\end-session.flag"){
-                    if(!$p.WaitForExit(30000)){throw 'Radio stop timed out'}
-                    break
-                }
+            } finally {
+                if(!$p.HasExited){$p.Kill($true);$p.WaitForExit()}
             }
-        } finally {
-            if(!$p.HasExited){$p.Kill($true);$p.WaitForExit()}
+            $p.Refresh()
+            Get-Content "$build\probe.out","$build\probe.err"
+            if($p.ExitCode -eq 0){break}
+            if($Custom -and !(Test-StartupAllowed)){return}
+            $cause=Get-StartupFailure $p.ExitCode ([IO.File]::ReadAllText("$build/probe.out")) ([IO.File]::ReadAllText("$build/probe.err")) $runTime.Elapsed.TotalSeconds
+            if(!$Custom -or $attempt -ne 0 -or !$cause){throw "Probe failed: $($p.ExitCode)"}
+            Write-Host "Recovery: $cause, restarting Wi-Fi MI_02 once"
+            $p.Dispose()
+            Restart-WifiFunction
+            Write-Host 'Recovery: Wi-Fi ready, retrying original mode'
         }
-        $p.Refresh()
-        Get-Content "$build\probe.out","$build\probe.err"
-        if($p.ExitCode -ne 0){throw "Probe failed: $($p.ExitCode)"}
     } finally {
         if($changed){Restore-AicDevice}
     }

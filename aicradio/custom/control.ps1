@@ -51,6 +51,16 @@ function Publish-Pulse([string]$Message) {
     # elevation or release the session lock while restoration is pending.
     try { Publish-State $Message } catch { }
 }
+function Write-ControllerEvent([string]$Kind,$Failure) {
+    try {
+        $details = if ($Failure) { " $($Failure.Exception.GetBaseException().GetType().Name) code=$($Failure.Exception.GetBaseException().HResult) line=$($Failure.InvocationInfo.ScriptLineNumber)" } else { '' }
+        [IO.File]::AppendAllText("$build\controller.log","$([DateTime]::Now.ToString('s')) $Kind$details`r`n")
+    } catch {}
+}
+function Publish-Live([string]$Message,[string]$Phase='busy') {
+    try { Publish-State $Message $Phase }
+    catch { Write-ControllerEvent 'state-write' $_ }
+}
 
 # Run bounded checks and the UAC prompt on a separate PowerShell runspace.
 # No child services, protocol workers or independent heartbeat processes.
@@ -127,24 +137,55 @@ function Invoke-Session {
     } @($hostExe, $line)
     $script:problem = '无线接口未就绪，请检查网卡、原厂驱动和有线连接。'
     try {
+        try { [IO.File]::WriteAllText("$build\controller.log",'') } catch {}
+        Write-ControllerEvent 'start'
         $elapsed = [Diagnostics.Stopwatch]::StartNew()
         $active = $false
+        $upSince = $null
+        $downSince = $null
         $next = 0
         while ((Get-Request) -eq $channel) {
             if ($admin.HasExited) { throw 'Unexpected shutdown' }
-            $up = Test-AwdlLink
-            if (!$up -and $active) { throw 'Lost radio' }
-            if (!$up -and $elapsed.Elapsed.TotalSeconds -ge 50) { throw 'Timeout' }
+            try { $up = Test-AwdlLink }
+            catch {
+                Write-ControllerEvent 'link-query' $_
+                $up = $false
+            }
+            if ($up -and $active) { $downSince = $null }
+            if (!$up -and $active) {
+                if ($null -eq $downSince) { $downSince = $elapsed.Elapsed.TotalSeconds }
+                if ($elapsed.Elapsed.TotalSeconds - $downSince -lt 1.5) {
+                    Start-Sleep -Milliseconds 180
+                    continue
+                }
+            }
+            if (!$up) { $upSince = $null }
+            if ($up -and !$active) {
+                if ($null -eq $upSince) { $upSince = $elapsed.Elapsed.TotalSeconds }
+                $up = ($elapsed.Elapsed.TotalSeconds - $upSince) -ge 4
+            }
+            if (!$up -and $null -ne $downSince -and $elapsed.Elapsed.TotalSeconds - $downSince -ge 55) { throw 'Lost radio' }
+            if (!$up -and $null -eq $downSince -and $elapsed.Elapsed.TotalSeconds -ge 85) { throw 'Timeout' }
             if ($up -ne $active -or $elapsed.ElapsedMilliseconds -ge $next) {
+                if($up -ne $active){Write-ControllerEvent "link=$up"}
                 $active = $up
                 if ($up) {
+                    $downSince = $null
                     $script:problem = '无线连接意外中断，请重新启用。'
-                    Publish-State "AIC 无线已就绪，信道 $channel" 'active'
-                } else { Publish-State "正在建立信道 $channel 的无线接口" }
+                    Publish-Live "AIC 无线已就绪，信道 $channel" 'active'
+                } elseif ($null -ne $downSince) {
+                    Publish-Live '无线连接中断，正在等待网卡恢复'
+                } elseif ($elapsed.Elapsed.TotalSeconds -ge 18) {
+                    Publish-Live '正在等待网卡就绪或自动重试，请勿拔卡'
+                } else { Publish-Live "正在建立信道 $channel 的无线接口" }
                 $next = $elapsed.ElapsedMilliseconds + 850
             }
             Start-Sleep -Milliseconds 180
         }
+        Write-ControllerEvent 'requested-stop'
+    } catch {
+        Write-ControllerEvent 'monitor-error' $_
+        throw
     } finally {
         $previous = $script:problem
         $script:problem = '未确认原厂 Wi-Fi 和蓝牙已恢复，请检查 build\last-session.txt。'

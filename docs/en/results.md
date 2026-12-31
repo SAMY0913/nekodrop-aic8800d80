@@ -41,3 +41,9 @@ The three copies of the real-world video received from the iPhone had identical 
 The desktop patch was applied to the pinned upstream commit. The Rust GPUI client, C radio program and Rust controller were rebuilt on Windows. Verification included local staging checks for both modes, USB descriptor inspection, two Python descriptor tests, three device catalog tests, seven custom Rust tests and the radio program's offline self-test.
 
 The public version adapts the vendor driver directory lookup and removes personal paths and unnecessary debugging branches. The driver switch requiring administrator privileges and the full phone transfer workflow were not repeated with this staged build.
+
+## Local validation for 0.2.0
+
+A simulated tray click 130 ms after closing the old window left it closed after 3.5 s. The new window took about 2.2 s to appear on the first attempt under heavy disk load, then 79, 93 and 77 ms on subsequent attempts. These measurements stop at window visibility.
+
+The development PC received 1,598,905 bytes from an iPhone before an early build disconnected. After further controller changes, a separate idle session on channel 149 lasted 10 min 31 s. Firmware confirmed all 5,345 submissions. Manual release restored the stock driver. The idle run involved no additional file transfer or hardware reset. Offline replay does not prove recovery after a reboot.

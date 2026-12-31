@@ -6,6 +6,8 @@
 
 **让一款 USB 无线网卡在 Windows 上收发原生隔空投送。** iPhone 和 iPad 使用系统自带的“隔空投送”，Windows 端使用加了 AIC 无线后端的 [nekodrop](https://github.com/zheznanohana/nekodrop)。在一台 Windows 10 电脑上，四个传输方向都完成过实机测试。
 
+
+**[v0.2.0](CHANGELOG.md)** · 单击托盘图标即可唤回窗口，在“全部历史”旁点“保存目录”更改收件位置。遇到特定 USB 故障时，程序会尝试重启 Wi-Fi 接口并重连一次。[查看恢复条件与限制](docs/recovery.md)
 [硬件核对](#先看硬件-id) · [适配路线](docs/how-it-works.md) · [编译与本地打包](docs/build.md) · [实测和局限](docs/results.md) · [退出与恢复](docs/recovery.md)
 
 > [!IMPORTANT]

@@ -2,6 +2,16 @@
 
 # Preflight checks and recovery
 
+
+## Automatic recovery in 0.2.0
+
+After binding WinUSB the controller requires two consistent observations of the same Wi-Fi and Bluetooth functions. An established link gets a 1.5-second grace period. A temporary status write failure no longer ends the session.
+
+Recovery requires a stopped radio worker and a recognized failure. These include two firmware version timeouts, a failed first write, or a runtime error after a channel was confirmed and frames were submitted. Runtime recovery requires exit code 6 and an RX error or missing 0008 confirmation. A missing 0008 alone does not identify the cause.
+
+The controller restarts only the verified MI_02 instance and retries the same channel once per session under the existing elevation. It does not reset Bluetooth or the USB parent, or resend interrupted files. Release, exit, identity changes or resources still in use stop the retry. If recovery fails, check the stock driver below. Replugging may still be necessary. Inspect controller.log, last-session.txt and probe.err under aic/build and redact private data before sharing.
+
+Run `./scripts/Test-Recovery.ps1` from the repository root with PowerShell 7.2+ for offline replay without touching hardware.
 ## Check that the PC is suitable for testing
 
 - Use a local Windows session with a working wired adapter and a default IPv4 route. Avoid testing on a remote PC if the target Wi-Fi adapter is your only connection to it.

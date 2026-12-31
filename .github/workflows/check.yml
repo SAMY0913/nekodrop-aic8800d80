@@ -22,3 +22,6 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
             if ($errors) { throw ($errors | Out-String) }
           }
+      - name: Replay controller failures without devices
+        shell: pwsh
+        run: ./scripts/Test-Recovery.ps1
